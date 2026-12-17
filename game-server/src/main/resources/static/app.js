@@ -380,7 +380,7 @@ function buildShell() {
                     <p>行动和设备会自动循环，不用逐次领取。离开后按最后一次同步起算，结算上限 ${esc(cap)}。</p>
                 </div>
                 <div class="sidebar-footer">
-                    <span>v0.1.0 · 框架原型</span>
+                    <span>v0.2.0 · 石器纵切</span>
                     <span>steam-age/1</span>
                 </div>
             </aside>
