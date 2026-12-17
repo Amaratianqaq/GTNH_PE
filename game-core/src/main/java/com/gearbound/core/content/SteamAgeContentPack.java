@@ -40,6 +40,8 @@ public final class SteamAgeContentPack implements ContentPack {
         b.resource(new ResourceDef("sticks", "木棍", "🥢", "part", "削细的木棍，用于工具握柄与木制结构。"));
         b.resource(new ResourceDef("gravel", "沙砾", "🪨", "raw", "河岸的松散沙砾；三捧沙砾可以打制一块燧石。"));
         b.resource(new ResourceDef("flint", "燧石", "🔺", "raw", "敲开沙砾拣出的坚硬碎片，第一套耐用工具的刃与尖。"));
+        b.resource(new ResourceDef("sand", "沙", "🏖️", "raw", "河滩上细碎的沙，与黏土一起烧成砖。"));
+        b.resource(new ResourceDef("clay", "黏土", "🟤", "raw", "河岸的灰褐色黏土；砌炉、制砖和做焦炉砖都离不开它。"));
         b.resource(new ResourceDef("stone", "石块", "🪨", "raw", "垒起窑炉与工坊的骨架。"));
         b.resource(new ResourceDef("copper_ore", "铜矿石", "🟠", "raw", "地表可见的铜矿露头，可直接拾取。"));
         b.resource(new ResourceDef("tin_ore", "锡矿石", "⚪", "raw", "与铜熔合，得到坚韧的青铜。"));
@@ -50,6 +52,8 @@ public final class SteamAgeContentPack implements ContentPack {
         b.resource(new ResourceDef("tin_ingot", "锡锭", "🔘", "metal", "熔点较低的灰白色金属锭。"));
         b.resource(new ResourceDef("bronze_ingot", "青铜锭", "🥉", "metal", "铜与锡的合金，青铜时代的骨架。"));
         b.resource(new ResourceDef("iron_ingot", "铁锭", "🔩", "metal", "比青铜更坚硬，也更难冶炼。"));
+        b.resource(new ResourceDef("brick", "砖", "🧱", "part", "黏土与沙在熔炉里烧成的砖。"));
+        b.resource(new ResourceDef("fire_brick", "焦炉砖", "🟥", "part", "掺入沙砾烧成的耐火砖，供焦炉使用。"));
         b.resource(new ResourceDef("bronze_plate", "青铜板", "🟫", "part", "可用于制造齿轮、管路与锅炉的板材。"));
         b.resource(new ResourceDef("bronze_gear", "青铜齿轮", "⚙️", "part", "由青铜板切削而成，传递动力。"));
         b.resource(new ResourceDef("bronze_pipe", "青铜管", "🪈", "part", "卷入蒸汽与压力的金属管道。"));
@@ -65,6 +69,12 @@ public final class SteamAgeContentPack implements ContentPack {
         b.action(new GatherActionDef("gather_gravel", "挖取沙砾", "🪨",
                 "在河岸挖取沙砾；三捧沙砾可以打制一块燧石。",
                 "frontier", 2_500, counts("gravel", 1)));
+        b.action(new GatherActionDef("gather_sand", "取沙", "🏖️",
+                "在河滩上筛取细沙，烧制砖与焦炉砖的配料。",
+                "frontier", 2_500, counts("sand", 1)));
+        b.action(new GatherActionDef("gather_clay", "挖取黏土", "🟤",
+                "在河岸挖取黏土，用来砌炉和烧砖。",
+                "frontier", 3_000, counts("clay", 1)));
         b.action(new GatherActionDef("gather_stone", "采石", "⛏️", "撬下裸露的岩块。",
                 "frontier", 4_000, counts("stone", 1)));
         b.action(new GatherActionDef("gather_copper", "拾矿·铜", "🟠", "从地表矿露头中捡拾铜矿石。",
@@ -91,6 +101,12 @@ public final class SteamAgeContentPack implements ContentPack {
         b.building(new BuildingDef("workbench", "工作台", "🧰",
                 "第一张稳固的手工台。建好后解锁木制与燧石工具，以及用斧劈制更多木板的配方。",
                 "frontier", 1, counts("planks", 4, "sticks", 4)));
+        b.building(new BuildingDef("furnace", "熔炉", "🔥",
+                "用黏土与石块垒成的熔炉。先烧木材作燃料：熔炼铜、锡，也烧制砖与焦炉砖。",
+                "frontier", 2, counts("stone", 8, "clay", 3)));
+        b.building(new BuildingDef("mortar", "研钵", "🪨",
+                "石与燧石凿成的研钵，比徒手打制更省沙砾：两份沙砾就能研出一块燧石。",
+                "frontier", 1, counts("stone", 2, "flint", 1)));
         b.building(new BuildingDef("kiln", "炭窑", "🔥",
                 "把原木闷烧成木炭。第一批炉火从这里开始。",
                 "frontier", 2, counts("stone", 12, "wood", 8)));
@@ -164,6 +180,22 @@ public final class SteamAgeContentPack implements ContentPack {
                 "当前版本的终极目标：把铁板、齿轮与蒸汽封进一枚核心。",
                 "steam", 8_000,
                 counts("iron_plate", 2, "bronze_gear", 1, "steam", 2), counts("steam_core", 1)));
+
+        b.recipe(new RecipeDef("furnace_copper", "furnace", "木火炼铜",
+                "两块铜矿石配一根原木作燃料，炼成一块铜锭。",
+                "frontier", 5_000, counts("copper_ore", 2, "wood", 1), counts("copper_ingot", 1)));
+        b.recipe(new RecipeDef("furnace_tin", "furnace", "木火炼锡",
+                "两块锡矿石配一根原木作燃料，炼成一块锡锭。",
+                "frontier", 5_000, counts("tin_ore", 2, "wood", 1), counts("tin_ingot", 1)));
+        b.recipe(new RecipeDef("furnace_brick", "furnace", "烧制砖",
+                "两份黏土与一份沙，用一根原木作燃料，烧成两块砖。",
+                "frontier", 3_000, counts("clay", 2, "sand", 1, "wood", 1), counts("brick", 2)));
+        b.recipe(new RecipeDef("furnace_fire_brick", "furnace", "烧制焦炉砖",
+                "两份黏土、一份沙和一份沙砾，用一根原木作燃料，烧成一块耐火砖。",
+                "frontier", 4_000, counts("clay", 2, "sand", 1, "gravel", 1, "wood", 1), counts("fire_brick", 1)));
+        b.recipe(new RecipeDef("grind_flint", "mortar", "研磨燧石",
+                "把两份沙砾放进研钵研磨成一块燧石；徒手打制需要三份沙砾。",
+                "frontier", 1_500, counts("gravel", 2), counts("flint", 1)));
     }
 
     private static void registerMilestones(ContentCatalog.Builder b) {
