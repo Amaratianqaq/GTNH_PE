@@ -67,6 +67,10 @@ public final class SteamAgeContentPack implements ContentPack {
         b.resource(new ResourceDef("torch", "火把", "🔥", "part", "杂酚油浸透的引火物，为后续夜间探索与照明准备的照明物资。"));
         b.resource(new ResourceDef("clay_mold_ingot", "黏土锭模", "🧱", "part", "手工捏制的黏土锭模；浇铸一次后就会碎裂。"));
         b.resource(new ResourceDef("stone_mold_ingot", "石质锭模", "🪨", "part", "凿出来的石质锭模；浇铸时需持有，但不会被消耗。"));
+        b.resource(new ResourceDef("clay_mold_axe_head", "黏土斧头模", "🧱", "part", "捏成斧头形的黏土模具，浇铸一件青铜斧头后就会碎裂。"));
+        b.resource(new ResourceDef("clay_mold_pickaxe_head", "黏土镐头模", "🧱", "part", "捏成镐头形的黏土模具，浇铸一件青铜镐头后就会碎裂。"));
+        b.resource(new ResourceDef("bronze_axe_head", "青铜斧头", "🪓", "part", "青铜浇铸的斧头铸件，为后续工具装配预留。"));
+        b.resource(new ResourceDef("bronze_pickaxe_head", "青铜镐头", "⛏️", "part", "青铜浇铸的镐头铸件，为后续工具装配预留。"));
         b.resource(new ResourceDef("bronze_plate", "青铜板", "🟫", "part", "可用于制造齿轮、管路与锅炉的板材。"));
         b.resource(new ResourceDef("bronze_gear", "青铜齿轮", "⚙️", "part", "由青铜板切削而成，传递动力。"));
         b.resource(new ResourceDef("bronze_pipe", "青铜管", "🪈", "part", "卷入蒸汽与压力的金属管道。"));
@@ -147,8 +151,8 @@ public final class SteamAgeContentPack implements ContentPack {
                 "3×3 空心焦炉。把原木干馏成木炭并收集杂酚油，也可把煤炼成焦煤；当前以抽象设备与蓝图元数据运行，尚不要求真实摆放。",
                 "frontier", 2, counts("fire_brick", 8, "stone", 8), "coke_oven_blueprint"));
         b.building(new BuildingDef("smeltery", "冶炼炉", "🌋",
-                "匠魂式冶炼炉的抽象设备入口。每份熔岩支持一次熔化或合金：铜锡矿石不翻倍，3 份熔融铜 + 1 份熔融锡 → 4 份熔融青铜，再用锭模浇铸；真实 3×3 蓝图摆放留待后续。",
-                "frontier", 1, counts("brick", 8, "fire_brick", 4, "copper_ingot", 2)));
+                "3×3 基准冶炼炉的抽象设备入口。每份熔岩支持一次熔化或合金：铜锡矿石不翻倍，3 份熔融铜 + 1 份熔融锡 → 4 份熔融青铜，再用锭模或铸件模浇铸；蓝图元数据已备，真实多方块摆放校验尚未开放。",
+                "frontier", 1, counts("brick", 8, "fire_brick", 4, "copper_ingot", 2), "smeltery_blueprint"));
         b.building(new BuildingDef("kiln", "炭窑", "🔥",
                 "把原木闷烧成木炭。第一批炉火从这里开始。",
                 "frontier", 2, counts("stone", 12, "wood", 8)));
@@ -262,6 +266,14 @@ public final class SteamAgeContentPack implements ContentPack {
                 "四份熔融青铜注入石质锭模，得到四块青铜锭；模具只是持有，不会被消耗。",
                 "frontier", 2_500, counts("molten_bronze", 4), counts("bronze_ingot", 4),
                 counts("stone_mold_ingot", 1)));
+        b.recipe(new RecipeDef("cast_bronze_axe_head", "smeltery", "浇铸青铜斧头",
+                "两份熔融青铜注入黏土斧头模，铸成一件青铜斧头；黏土模一次性消耗。",
+                "frontier", 1_800, counts("molten_bronze", 2, "clay_mold_axe_head", 1),
+                counts("bronze_axe_head", 1)));
+        b.recipe(new RecipeDef("cast_bronze_pickaxe_head", "smeltery", "浇铸青铜镐头",
+                "两份熔融青铜注入黏土镐头模，铸成一件青铜镐头；黏土模一次性消耗。",
+                "frontier", 1_800, counts("molten_bronze", 2, "clay_mold_pickaxe_head", 1),
+                counts("bronze_pickaxe_head", 1)));
     }
 
     private static void registerMilestones(ContentCatalog.Builder b) {
@@ -344,6 +356,12 @@ public final class SteamAgeContentPack implements ContentPack {
         b.craftingRecipe(new CraftingRecipeDef("carve_stone_mold", "workbench", "凿制石质锭模",
                 "三块石块凿成可反复使用的石质锭模。", "frontier", 2_000,
                 counts("stone", 3), counts("stone_mold_ingot", 1)));
+        b.craftingRecipe(new CraftingRecipeDef("form_clay_axe_mold", "workbench", "捏制黏土斧头模",
+                "两份黏土捏成一件一次性斧头铸模。", "frontier", 1_200,
+                counts("clay", 2), counts("clay_mold_axe_head", 1)));
+        b.craftingRecipe(new CraftingRecipeDef("form_clay_pickaxe_mold", "workbench", "捏制黏土镐头模",
+                "两份黏土捏成一件一次性镐头铸模。", "frontier", 1_200,
+                counts("clay", 2), counts("clay_mold_pickaxe_head", 1)));
     }
 
     private static void registerStructureBlueprints(ContentCatalog.Builder b) {
@@ -353,6 +371,18 @@ public final class SteamAgeContentPack implements ContentPack {
                 List.of("B B C", "B . B", "B B B"),
                 Map.of("B", "tag:coke_oven_brick", "C", "tag:coke_oven_controller", ".", "air"),
                 2, 0, true, true));
+        b.structureBlueprint(new StructureBlueprintDef("smeltery_blueprint", "冶炼炉蓝图", "🌋",
+                "3×3 基准冶炼炉：外圈依次包含炉体、控制器、熔岩容器、排液口与浇注台，中心留空（1×1 内腔）；控制器在右上前角，允许旋转，不允许共墙。",
+                "frontier", 3, 3,
+                List.of("B B C", "L . D", "T B B"),
+                Map.of(
+                        "B", "tag:smeltery_brick",
+                        "C", "tag:smeltery_controller",
+                        "L", "tag:lava_tank",
+                        "D", "tag:smeltery_drain",
+                        "T", "tag:casting_table",
+                        ".", "air"),
+                2, 0, true, false));
     }
 
     private static void registerOreSites(ContentCatalog.Builder b) {

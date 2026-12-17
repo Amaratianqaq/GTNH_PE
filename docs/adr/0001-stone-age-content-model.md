@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 |---|---|
-| 状态 | 已采纳（S1.1–S1.7 已落地；S1.8a 冶炼炉抽象入口/熔化、合金、浇铸与模具规则已完成；S1.8b 的 3×3 冶炼炉蓝图与实体摆放待做） |
+| 状态 | 已采纳（S1.1–S1.7 已落地；S1.8a 冶炼炉抽象入口/熔化、合金、浇铸与模具规则，S1.8b 3×3 冶炼炉蓝图/部件模具与青铜铸件已完成；真实多方块摆放待 W1.8） |
 | 日期 | 2026-12-17 |
 | 关联任务 | S1.1；直接影响 S1.2、S1.3、S1.6、S1.8、W1.1、W1.3、W1.8 |
 | 关联文档 | [荒野手作设计草案](../design/stone-age.md)、[任务拆分与恢复面板](../plans/wilderness-and-world-map.md) |
@@ -206,3 +206,9 @@ controller = (2, 0)，allowRotation = true，allowWallSharing = true
 - **抽象冶炼炉与配方**：建筑 `smeltery`（砖 8 + 焦炉砖 4 + 铜锭 2，可建 1 台，当前 `blueprintId=null`，S1.8b 再接 3×3 蓝图；为抽象设备入口，不代表最终多方块）。5 个设备配方：`melt_copper_ore`（铜矿石 1 + 熔岩 1→熔融铜 1，4 秒）、`melt_tin_ore`（锡矿石 1 + 熔岩 1→熔融锡 1，4 秒）、`alloy_bronze`（熔融铜 3 + 熔融锡 1 + 熔岩 1→熔融青铜 4，6 秒）、`cast_bronze_clay`（熔融青铜 4 + 黏土锭模 1→青铜锭 4，2.5 秒，黏土模被消耗）、`cast_bronze_stone`（熔融青铜 4，`reusableInputs={石质锭模:1}`，→青铜锭 4，2.5 秒，模具保留）。每份矿石只熔出一份熔融金属，合金前后金属单位 3+1=4 守恒，没有隐藏的翻倍配方；旧的 `smelter` / `furnace` 配方保持不变。
 - **界面**：`recipeFlow` 在输入组额外显示可复用输入的虚线 chip（如“石质锭模 ×1 不消耗”），普通输入/消耗品仍为实线 chip；帮助说明补充熔岩、矿石不翻倍、3:1 合金与模具单次/重复使用。设备/资源均由目录自动渲染，无额外状态字段（仍为 schema v2）。
 - **验证**：新增 `SmelteryRulesTest`（4 项：铜/锡各 1 矿石经熔岩熔成 1 熔融金属，3 铜+1 锡合金成 4 熔融青铜并可用石模铸成 4 青铜锭；黏土模一次消耗、石模反复使用；缺熔岩、缺石模、不足熔融青铜时整轮不动且不扣黏土模/金属；熔岩与两种模具可从正常内容制得）。`ContentModelSkeletonTest` 增加 `reusableInputs` 与 `inputs` 重叠拒绝；`ContentCatalogTest` 更新为 36 资源/19 行动/12 设备/26 设备配方/12 制作配方；完整测试共 **62** 项全部通过。无头 Chrome 真实新档检查 19 张行动卡、36 项材料库、12 张建筑卡与抽象冶炼炉建筑、熔岩/熔融金属/模具图标；fixture 中已有运行中的冶炼炉石模浇铸，验证 5 个配方选项、熔融青铜输入、石质锭模虚线“不消耗”chip、进度条和 1440/1024 无横向溢出。
+
+### S1.8b（已完成）
+
+- **3×3 冶炼炉蓝图**：新增 `smeltery_blueprint`（`StructureBlueprintDef`）：`width=3, height=3`，`rows=["B B C","L . D","T B B"]`，`legend={B:tag:smeltery_brick, C:tag:smeltery_controller, L:tag:lava_tank, D:tag:smeltery_drain, T:tag:casting_table, .:air}`，控制器 `(2,0)`，`allowRotation=true`，`allowWallSharing=false`。中心为空气（1×1 内腔），外圈八格分别覆盖炉体（4）、控制器、熔岩容器、排液口、浇注台。`BuildingDef("smeltery")` 的 `blueprintId` 现指向该蓝图，工坊建筑卡自动显示“蓝图 3×3”标签。**只校验并暴露元数据**；真实地图摆放、旋转/共墙/成形校验归 W1.8/W1.13a/W1.13b，代码尚无地图层依赖。
+- **部件模具与铸件**：新增资源 `clay_mold_axe_head`、`clay_mold_pickaxe_head`、`bronze_axe_head`、`bronze_pickaxe_head`。工作台配方 `form_clay_axe_mold` / `form_clay_pickaxe_mold`（各黏土 2 → 对应黏土模 1，1.2 秒）；冶炼炉配方 `cast_bronze_axe_head` / `cast_bronze_pickaxe_head`（各熔融青铜 2 + 对应黏土模 1 → 对应青铜铸件 1，1.8 秒，黏土模一次性消耗）。铸件为后续工具装配预留，当前不直接组成工具；熔铸单位守恒（2 熔融青铜 → 1 铸件），没有新增矿石翻倍路径；S1.8a 已确立的 3 铜+1 锡→4 青铜锭路线、黏土锭模一次性/石模可复用规则保持不变。
+- **验证**：新增 `SmelteryBlueprintTest`（2 项：3×3 蓝图的每格行、全部端口图例、中心空气、控制器坐标、旋转/共墙标志与 buildings 引用；两种黏土部件模在工作台制作后分别浇铸青铜斧头/镐头，各消耗 2 熔融青铜与 1 只一次性模，冶炼炉共 7 个配方）。`ContentCatalogTest` 更新为 40 资源/19 行动/12 设备/28 设备配方/14 制作配方/2 张结构蓝图，`GameApiTest` 断言冶炼炉蓝图经 API 暴露。完整测试共 **64** 项全部通过；无头 Chrome 真实新档检查 40 项材料库（新增两种黏土部件模与两种青铜铸件）、14 张制作卡（含捏制黏土斧头模/镐头模）、冶炼炉建筑“蓝图 3×3”标签；fixture 中运行 `cast_bronze_axe_head` 的冶炼炉，验证 7 个配方选项、熔融青铜×2 与黏土斧头模输入、进度条、1440/1024 无横向溢出。

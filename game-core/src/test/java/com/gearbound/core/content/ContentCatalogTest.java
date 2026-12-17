@@ -19,13 +19,13 @@ class ContentCatalogTest {
                 catalog.ages().stream().map(AgeDef::id).toList());
         assertEquals(19, catalog.actions().size());
         assertEquals(12, catalog.buildings().size());
-        assertEquals(26, catalog.recipes().size());
-        assertEquals(36, catalog.resources().size());
+        assertEquals(28, catalog.recipes().size());
+        assertEquals(40, catalog.resources().size());
         assertEquals(3, catalog.milestones().size());
         assertEquals(5, catalog.tools().size());
         assertEquals(2, catalog.craftingStations().size());
-        assertEquals(12, catalog.craftingRecipes().size());
-        assertEquals(1, catalog.structureBlueprints().size());
+        assertEquals(14, catalog.craftingRecipes().size());
+        assertEquals(2, catalog.structureBlueprints().size());
         assertEquals(6, catalog.oreSites().size());
         assertEquals("frontier", catalog.initialAgeId());
         assertEquals("bronze", catalog.ages().get(1).id());

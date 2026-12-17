@@ -60,12 +60,13 @@ class GameApiTest {
         assertEquals(28800, catalog.path("offlineCapSeconds").asLong());
         assertEquals(5, catalog.path("tools").size());
         assertEquals(2, catalog.path("craftingStations").size());
-        assertEquals(12, catalog.path("craftingRecipes").size());
-        assertEquals(26, catalog.path("recipes").size());
+        assertEquals(14, catalog.path("craftingRecipes").size());
+        assertEquals(28, catalog.path("recipes").size());
         assertTrue(catalog.path("tools").findValuesAsText("id").contains("flint_pickaxe"));
         assertTrue(catalog.path("craftingRecipes").findValuesAsText("id").contains("knap_flint"));
-        assertEquals(1, catalog.path("structureBlueprints").size());
+        assertEquals(2, catalog.path("structureBlueprints").size());
         assertTrue(catalog.path("buildings").findValuesAsText("blueprintId").contains("coke_oven_blueprint"));
+        assertTrue(catalog.path("buildings").findValuesAsText("blueprintId").contains("smeltery_blueprint"));
         assertEquals(6, catalog.path("oreSites").size());
         assertTrue(catalog.path("oreSites").findValuesAsText("id").contains("copper_outcrop"));
         assertTrue(catalog.path("oreSites").findValuesAsText("id").contains("tin_vein"));
