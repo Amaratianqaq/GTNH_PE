@@ -37,13 +37,13 @@ class CraftingEngineTest {
         builder.tool(new ToolDef("stone_hammer", "石锤", "🔨", "与燧石锤同级但耐久更低。", "hammer", 1, 1));
         builder.tool(new ToolDef("iron_hammer", "铁锤", "🔨", "更高级的测试用锤。", "hammer", 2, 5));
         builder.tool(new ToolDef("flint_file", "燧石锉", "🪚", "测试用锉。", "file", 1, 2));
-        builder.building(new BuildingDef("workbench", "工作台", "🧰",
+        builder.building(new BuildingDef("test_workbench", "工作台", "🧰",
                 "测试用制作站建筑。", "frontier", 1, Map.of("wood", 1)));
-        builder.craftingStation(new CraftingStationDef("hands", "徒手制作", "✋",
+        builder.craftingStation(new CraftingStationDef("test_hands", "徒手制作", "✋",
                 "无需建筑。", "frontier", null));
         builder.craftingStation(new CraftingStationDef("bench_station", "工作台制作", "🧰",
-                "需要工作台。", "frontier", "workbench"));
-        builder.craftingRecipe(new CraftingRecipeDef("hand_trade", "hands", "徒手换石",
+                "需要工作台。", "frontier", "test_workbench"));
+        builder.craftingRecipe(new CraftingRecipeDef("hand_trade", "test_hands", "徒手换石",
                 "一块原木换一块石头和一份铜矿石。", "frontier", 1_000,
                 Map.of("wood", 1), Map.of("stone", 1, "copper_ore", 1)));
         builder.craftingRecipe(new CraftingRecipeDef("hammer_work", "bench_station", "锤加工",
@@ -56,6 +56,9 @@ class CraftingEngineTest {
                 "同时需要锤和锉。", "frontier", 1_000,
                 Map.of("wood", 2), Map.of("stone", 1),
                 List.of(new ToolRequirement("hammer", 1), new ToolRequirement("file", 1))));
+        builder.craftingRecipe(new CraftingRecipeDef("make_flint_hammer", "bench_station", "制作燧石锤",
+                "工具产出测试：资源入库同时获得满耐久工具。", "frontier", 2_000,
+                Map.of("wood", 1), Map.of("stone", 1), List.of(), List.of("flint_hammer")));
         return builder.build();
     }
 
@@ -91,7 +94,7 @@ class CraftingEngineTest {
     @Test
     void toolChoiceUsesLowestSufficientTierThenLowestDurability() {
         GameState state = TestGameStates.stock(engine.newState(), "wood", 20, "stone", 20);
-        state = engine.build(state, "workbench");
+        state = engine.build(state, "test_workbench");
         state = TestGameStates.withTool(state, "flint_hammer", 2);
         state = TestGameStates.withTool(state, "stone_hammer", 1);
         state = TestGameStates.withTool(state, "iron_hammer", 5);
@@ -122,7 +125,7 @@ class CraftingEngineTest {
     @Test
     void missingToolsOrInputsDoNotConsumeAnything() {
         GameState state = TestGameStates.stock(engine.newState(), "wood", 2);
-        state = engine.build(state, "workbench");
+        state = engine.build(state, "test_workbench");
         state = engine.selectCrafting(state, "hammer_work");
 
         AdvanceOutcome blocked = engine.advance(state, 5_000);
@@ -152,7 +155,7 @@ class CraftingEngineTest {
         assertEquals(GameCommandException.Code.LOCKED, locked.code());
         assertTrue(locked.getMessage().contains("工作台"));
 
-        GameState built = engine.build(base, "workbench");
+        GameState built = engine.build(base, "test_workbench");
         GameState active = engine.selectCrafting(built, "hand_trade");
         AdvanceOutcome partial = engine.advance(active, 500);
         assertEquals(18L, partial.state().resources().get("wood"));
@@ -191,7 +194,7 @@ class CraftingEngineTest {
     @Test
     void oneShotAndChunkedAdvanceRemainEqualWithCraftingAndTools() {
         GameState state = TestGameStates.stock(engine.newState(), "wood", 40, "stone", 30);
-        state = engine.build(state, "workbench");
+        state = engine.build(state, "test_workbench");
         state = engine.build(state, "kiln");
         state = TestGameStates.withTool(state, "flint_hammer", 2);
         state = TestGameStates.withTool(state, "iron_hammer", 5);
@@ -215,7 +218,7 @@ class CraftingEngineTest {
     @Test
     void validatorChecksCraftingStateAndToolDurability() {
         GameState state = TestGameStates.stock(engine.newState(), "wood", 10);
-        state = engine.build(state, "workbench");
+        state = engine.build(state, "test_workbench");
         state = TestGameStates.withTool(state, "flint_hammer", 2);
         state = engine.selectCrafting(state, "hammer_work");
         AdvanceOutcome running = engine.advance(state, 500);
@@ -242,7 +245,7 @@ class CraftingEngineTest {
     @Test
     void twoToolRequirementsMustBothBeAvailable() {
         GameState state = TestGameStates.stock(engine.newState(), "wood", 20);
-        state = engine.build(state, "workbench");
+        state = engine.build(state, "test_workbench");
         state = TestGameStates.withTool(state, "flint_hammer", 1);
         state = engine.selectCrafting(state, "two_tools");
 
@@ -255,5 +258,30 @@ class CraftingEngineTest {
         assertEquals(1L, done.gains().get("stone"));
         assertEquals(0L, done.state().toolDurability().get("flint_hammer"));
         assertEquals(0L, done.state().toolDurability().get("flint_file"));
+    }
+
+    @Test
+    void toolOutputRecipesGrantToolsAndOnlyCountRealDurabilityRecovery() {
+        GameState state = TestGameStates.stock(engine.newState(), "wood", 5, "stone", 1);
+        state = engine.build(state, "test_workbench");
+        state = engine.selectCrafting(state, "make_flint_hammer");
+
+        AdvanceOutcome first = engine.advance(state, 2_000);
+        assertEquals(1L, first.gains().get("flint_hammer"));
+        assertEquals(2L, first.state().toolDurability().get("flint_hammer"));
+        assertEquals(1L, first.gains().get("stone"));
+        assertEquals(3L, first.state().resources().get("wood"));
+
+        GameState partial = TestGameStates.withTool(first.state(), "flint_hammer", 1);
+        AdvanceOutcome second = engine.advance(partial, 2_000);
+        assertEquals(1L, second.gains().get("flint_hammer"));
+        assertEquals(2L, second.state().toolDurability().get("flint_hammer"));
+        assertEquals(2L, second.state().resources().get("wood"));
+
+        AdvanceOutcome third = engine.advance(second.state(), 2_000);
+        assertFalse(third.gains().containsKey("flint_hammer"));
+        assertEquals(2L, third.state().toolDurability().get("flint_hammer"));
+        assertEquals(1L, third.state().resources().get("wood"));
+        assertEquals(4L, third.state().resources().get("stone"));
     }
 }

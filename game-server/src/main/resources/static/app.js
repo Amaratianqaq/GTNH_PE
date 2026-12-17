@@ -72,6 +72,9 @@ function fmtExact(value) {
 }
 
 function fmtDuration(millis) {
+    if (millis > 0 && millis < 60_000 && millis % 1000 !== 0) {
+        return `${Number((millis / 1000).toFixed(2))} 秒`;
+    }
     const totalSeconds = Math.max(0, Math.ceil(millis / 1000));
     if (totalSeconds < 60) {
         return `${totalSeconds} 秒`;
@@ -177,6 +180,16 @@ function makeMaps(catalog) {
         }
         toolsByFamily.get(tool.family).push(tool);
     }
+    const craftingStationsByBuilding = new Map();
+    for (const station of catalog.craftingStations ?? []) {
+        if (!station.requiredBuildingId) {
+            continue;
+        }
+        if (!craftingStationsByBuilding.has(station.requiredBuildingId)) {
+            craftingStationsByBuilding.set(station.requiredBuildingId, []);
+        }
+        craftingStationsByBuilding.get(station.requiredBuildingId).push(station);
+    }
     return {
         ages: byId(catalog.ages),
         resources: byId(catalog.resources),
@@ -190,6 +203,7 @@ function makeMaps(catalog) {
         recipesByBuilding,
         craftingRecipesByStation,
         toolsByFamily,
+        craftingStationsByBuilding,
     };
 }
 
@@ -452,11 +466,28 @@ function costChips(cost) {
     }).join('');
 }
 
+function toolOutputChip(toolId) {
+    const tool = app.maps.tools.get(toolId);
+    return `<span class="io-chip tool-output-chip" title="${esc(tool?.description || '')}">
+        <span aria-hidden="true">${tool?.icon || '🔧'}</span>
+        <span>${esc(tool?.name || toolId)}</span>
+        <b>×1</b>
+    </span>`;
+}
+
+function recipeOutputChips(recipe) {
+    const resourceOutputs = Object.keys(recipe.outputs || {}).length > 0
+        ? amountChips(recipe.outputs)
+        : '';
+    const toolOutputs = (recipe.toolOutputs || []).map(toolOutputChip).join('');
+    return resourceOutputs + toolOutputs || '<span class="io-chip io-none">无产出</span>';
+}
+
 function recipeFlow(recipe) {
     return `<div class="recipe-flow">
         <div class="io-group">${amountChips(recipe.inputs)}</div>
         <span class="flow-arrow" aria-hidden="true">→</span>
-        <div class="io-group">${amountChips(recipe.outputs)}</div>
+        <div class="io-group">${recipeOutputChips(recipe)}</div>
         <span class="cycle-time">${esc(fmtDuration(recipe.durationMillis))}</span>
     </div>`;
 }
@@ -549,7 +580,7 @@ function actionsView() {
     <div class="action-grid">${actions.map(actionCardHtml).join('')}</div>
     <div class="tip-strip">
         <span class="tip-mark">提示</span>
-        <p>先选「伐木」和「采石」攒够材料，再到<button class="inline-link" type="button" data-tab="workshop">工坊产线</button>建造炭窑。设备会自动运行，离线时也按同一套时钟结算。</p>
+        <p>先选「伐木」「挖取沙砾」，到<button class="inline-link" type="button" data-tab="crafting">手工制作</button>劈木板、削木棍、打制燧石；再到<button class="inline-link" type="button" data-tab="workshop">工坊产线</button>建工作台，做第一把斧或镐。工具会解锁更快的手工行动，之后再生炭窑。</p>
     </div>`;
     return html;
 }
@@ -562,9 +593,9 @@ function onboardingHtml() {
             <p>无需反复点击。选好行动，它就会一直采集到你把双手交给机器。</p>
         </div>
         <ol class="onboarding-steps">
-            <li><span class="step-number">01</span><div><strong>选择采集行动</strong><span>原木、石块与矿石都来自手工行动。</span></div></li>
-            <li><span class="step-number">02</span><div><strong>建起第一座炭窑</strong><span>用木炭冶炼金属，再把青铜锭锻成零件。</span></div></li>
-            <li><span class="step-number">03</span><div><strong>翻开青铜与蒸汽篇</strong><span>完成里程碑并领取，逐步解锁下一时代。</span></div></li>
+            <li><span class="step-number">01</span><div><strong>选择采集行动</strong><span>先采原木与沙砾：原木劈成木板，沙砾凑三份打制燧石。</span></div></li>
+            <li><span class="step-number">02</span><div><strong>搭起工作台与第一把工具</strong><span>在「手工制作」备好木板、木棍与燧石，到「工坊产线」建工作台，再制作木斧或燧石斧。</span></div></li>
+            <li><span class="step-number">03</span><div><strong>让工具与炉火提速</strong><span>工具会解锁更快的采集行动；攒齐材料建起炭窑，翻开青铜与蒸汽篇。</span></div></li>
         </ol>
     </section>`;
 }
@@ -595,8 +626,10 @@ function actionCardHtml(action) {
                 <span>正在采集 · 自动循环</span>
                 <span data-remaining-kind="action">${esc(remainingText(action.durationMillis, app.state.actionProgressMillis))}</span>
             </div>`;
-    } else if (unlocked) {
+    } else if (unlocked && missingToolRequirements(action).length === 0) {
         footer = `<button class="btn btn-primary btn-block" type="button" data-action="select-action" data-id="${esc(action.id)}">开始${esc(action.name)}</button>`;
+    } else if (unlocked) {
+        footer = '<div class="locked-note"><span>工具未备</span>先在「手工制作」制作或修理可用工具</div>';
     } else {
         footer = `<div class="locked-note"><span>未解锁</span>进入「${esc(requiredAge.name)}」后开放</div>`;
     }
@@ -665,6 +698,8 @@ function buildingCardHtml(building) {
     const affordable = canAfford(building.cost);
     const recipeDefs = app.maps.recipesByBuilding.get(building.id) || [];
     const hasRecipes = recipeDefs.length > 0;
+    const craftingStations = app.maps.craftingStationsByBuilding.get(building.id) || [];
+    const isCraftingStationBuilding = craftingStations.length > 0;
 
     let buttonLabel;
     if (!unlocked) {
@@ -679,7 +714,11 @@ function buildingCardHtml(building) {
     const disabled = !unlocked || maxed || !affordable;
     const instancesHtml = instances.length
         ? instances.map((machine, index) => machineRowHtml(machine, index + 1, building)).join('')
-        : `<p class="empty-instances">尚未建造。${hasRecipes ? '建好后会按所选配方自动循环。' : '它是当前版本的时代建筑。'}</p>`;
+        : `<p class="empty-instances">尚未建造。${hasRecipes
+            ? '建好后会按所选配方自动循环。'
+            : isCraftingStationBuilding
+                ? `建好后会解锁${craftingStations.map((station) => `「${station.name}」`).join('、')}的手工配方。`
+                : '它是当前版本的时代建筑。'}</p>`;
 
     return `<article class="building-card age-${esc(building.requiredAge)} ${unlocked ? '' : 'is-locked'}">
         <div class="building-head">
@@ -688,7 +727,8 @@ function buildingCardHtml(building) {
                 <div class="title-line">
                     <h3>${esc(building.name)}</h3>
                     <span class="count-badge">${count} / ${building.maxCount}</span>
-                    ${!hasRecipes ? '<span class="tag tag-milestone">时代建筑</span>' : ''}
+                    ${!hasRecipes && !isCraftingStationBuilding ? '<span class="tag tag-milestone">时代建筑</span>' : ''}
+                    ${isCraftingStationBuilding ? '<span class="tag">制作站</span>' : ''}
                     ${!unlocked ? '<span class="tag">未解锁</span>' : ''}
                 </div>
                 <p class="building-desc">${esc(building.description)}</p>
@@ -712,6 +752,16 @@ function machineRowHtml(machine, index, building) {
     const recipeDefs = app.maps.recipesByBuilding.get(building.id) || [];
     const recipe = machine.recipeId ? app.maps.recipes.get(machine.recipeId) : null;
     if (recipeDefs.length === 0) {
+        const craftingStations = app.maps.craftingStationsByBuilding.get(building.id) || [];
+        if (craftingStations.length > 0) {
+            return `<div class="machine-row milestone-machine">
+                <div class="machine-head">
+                    <span class="instance-name"><span class="instance-index">#${index}</span>${esc(building.name)}</span>
+                    <span class="status-tag is-sealed"><i></i>已建成</span>
+                </div>
+                <p class="milestone-machine-copy">制作站已建成。前往「手工制作」使用${craftingStations.map((station) => `「${esc(station.name)}」`).join('、')}的手工配方。</p>
+            </div>`;
+        }
         return `<div class="machine-row milestone-machine">
             <div class="machine-head">
                 <span class="instance-name"><span class="instance-index">#${index}</span>${esc(building.name)}</span>
@@ -835,7 +885,8 @@ function missingToolRequirements(item) {
 function craftingView() {
     const recipes = app.catalog.craftingRecipes ?? [];
     const stations = app.catalog.craftingStations ?? [];
-    const unlockedCount = recipes.filter(craftingRecipeAvailable).length;
+    const unlockedCount = recipes.filter((recipe) =>
+        craftingRecipeAvailable(recipe) && missingToolRequirements(recipe).length === 0).length;
     const active = app.state.activeCraftingId ? app.maps.craftingRecipes.get(app.state.activeCraftingId) : null;
     const activeStation = active ? app.maps.craftingStations.get(active.stationId) : null;
     const groups = stations
@@ -863,7 +914,8 @@ function craftingJobHtml(recipe, station) {
     const progress = Number(app.state.craftingProgressMillis || 0);
     const started = progress > 0;
     const pct = progressPct(recipe.durationMillis, progress);
-    const outputIcon = app.maps.resources.get(Object.keys(recipe.outputs || {})[0])?.icon || '🧰';
+    const outputIcon = app.maps.resources.get(Object.keys(recipe.outputs || {})[0])?.icon
+        || app.maps.tools.get((recipe.toolOutputs || [])[0])?.icon || '🧰';
     return `<section class="craft-active-card">
         <div class="rail-head">
             <span class="eyebrow">当前制作</span>
@@ -961,12 +1013,21 @@ function craftCardHtml(recipe, station) {
     const available = unlocked && craftingStationAvailable(station);
     const active = app.state.activeCraftingId === recipe.id;
     const firstOutput = Object.keys(recipe.outputs || {})[0];
-    const outputIcon = app.maps.resources.get(firstOutput)?.icon || '🧰';
+    const firstTool = (recipe.toolOutputs || [])[0];
+    const outputIcon = app.maps.resources.get(firstOutput)?.icon
+        || app.maps.tools.get(firstTool)?.icon || '🧰';
+    const missingTools = missingToolRequirements(recipe);
+    const waitingForTool = active && Number(app.state.craftingProgressMillis || 0) === 0
+        && missingTools.length > 0;
     let footer;
-    if (active) {
+    if (active && waitingForTool) {
+        footer = '<div class="craft-current-note"><span class="tag tag-waiting">等待工具</span><span>修理或制作工具后继续</span></div>';
+    } else if (active) {
         footer = '<div class="craft-current-note"><span class="tag tag-live"><i></i>正在制作</span><span>进度见上方当前制作</span></div>';
-    } else if (available) {
+    } else if (available && missingTools.length === 0) {
         footer = `<button class="btn btn-primary btn-block" type="button" data-action="select-crafting" data-id="${esc(recipe.id)}">开始制作</button>`;
+    } else if (available) {
+        footer = '<div class="locked-note"><span>工具未备</span>先在「随身工具」制作或修理所需工具</div>';
     } else {
         const reason = !unlocked ? `进入「${ageOf(recipe.requiredAge).name}」后解锁` : craftingStationUnavailableReason(station);
         footer = `<div class="locked-note"><span>${unlocked ? '需制作站' : '未解锁'}</span>${esc(reason)}</div>`;
@@ -1372,7 +1433,13 @@ function offlineModalHtml(report) {
     const extra = Object.entries(report.gains)
         .filter(([id, amount]) => Number(amount) > 0 && !app.maps.resources.has(id));
     for (const [id, amount] of extra) {
-        gains.push({ resource: { id, name: id, icon: '•' }, amount: Number(amount) });
+        const tool = app.maps.tools.get(id);
+        gains.push({
+            resource: tool
+                ? { id, name: tool.name, icon: tool.icon }
+                : { id, name: id, icon: '•' },
+            amount: Number(amount),
+        });
     }
     const gainsHtml = gains.length
         ? `<div class="offline-gains-list">${gains.map(({ resource, amount }) =>
@@ -1412,8 +1479,8 @@ function helpModalHtml() {
             <p class="eyebrow">玩法说明</p>
             <h2 id="help-title">把双手交给机器</h2>
             <div class="help-grid">
-                <article><span class="help-number">01</span><h3>选择一项手工行动</h3><p>伐木、采石、拾矿。行动会自动循环，每次完成一个周期就把产出放进材料库。同一时间只进行一项，切换会清空本轮进度。</p></article>
-                <article><span class="help-number">02</span><h3>建厂并选择配方</h3><p>在工坊用材料建造设备，再为每台设备选择配方。设备从共享材料库扣除输入、完成周期后入库输出；原料不足就待机。可以暂停、继续，也可以建多台。</p></article>
+                <article><span class="help-number">01</span><h3>采集、打制与工具</h3><p>伐木、挖取沙砾、采石、拾矿会自动循环；同一时间只进行一项，切换会清空本轮进度。在「手工制作」把三捧沙砾打成一块燧石，把原木劈成木板、木棍；工具在采集/制作周期开始时扣耐久，损坏后可以修理。</p></article>
+                <article><span class="help-number">02</span><h3>建工作台与设备，选择配方</h3><p>在工坊建工作台，解锁木制/燧石工具与更快的劈板配方；建好的设备从共享材料库扣输入，完成周期后入库输出，原料不足就待机，可以暂停、继续，也可以建多台。</p></article>
                 <article><span class="help-number">03</span><h3>领取里程碑，进入下一时代</h3><p>时代里程碑列出明确的时代推进条件。达成后手动领取，立即解锁新行动、设备和配方。当前内容包从荒野手作推进到蒸汽时代，再到蒸汽核心。</p></article>
                 <article><span class="help-number">04</span><h3>关掉页面也会继续</h3><p>进度按本地服务的最后一次同步向前结算，离线效率 100%，最多计入 ${esc(cap)}。超过上限的时长会跳过，并在回来时明确告诉你。</p></article>
             </div>

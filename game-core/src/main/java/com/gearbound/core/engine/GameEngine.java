@@ -301,6 +301,7 @@ public final class GameEngine {
             }
             if (crafting != null && craftingProgress == crafting.durationMillis()) {
                 produce(crafting.outputs(), stock, lifetime, gained);
+                grantToolOutputs(crafting, tools, gained);
                 craftingProgress = 0;
             }
             for (MachineWork machine : machines) {
@@ -478,6 +479,24 @@ public final class GameEngine {
             addCapped(lifetime, resourceId, amount.longValue());
             addCapped(gained, resourceId, amount.longValue());
         });
+    }
+
+    private void grantToolOutputs(
+            CraftingRecipeDef crafting,
+            Map<String, Long> tools,
+            Map<String, Long> gained
+    ) {
+        for (String toolId : crafting.toolOutputs()) {
+            ToolDef tool = toolsById.get(toolId);
+            if (tool == null) {
+                throw new IllegalStateException("制作配方产出了未知工具：" + toolId);
+            }
+            long maximum = tool.maxDurability();
+            if (tools.getOrDefault(toolId, 0L) < maximum) {
+                tools.put(toolId, maximum);
+                addCapped(gained, toolId, 1L);
+            }
+        }
     }
 
     private static void addCapped(Map<String, Long> target, String resourceId, long amount) {

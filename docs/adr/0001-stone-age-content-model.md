@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 |---|---|
-| 状态 | 已采纳（S1.1 定义骨架、S1.2 制作槽/schema v2、S1.3 工具耐久与修理均已落地；S1.4 起接入正式石器内容） |
+| 状态 | 已采纳（S1.1 定义骨架、S1.2 制作槽/schema v2、S1.3 工具耐久与修理、S1.4 首批起手链与工具均已落地） |
 | 日期 | 2026-12-17 |
 | 关联任务 | S1.1；直接影响 S1.2、S1.3、S1.6、S1.8、W1.1、W1.3、W1.8 |
 | 关联文档 | [荒野手作设计草案](../design/stone-age.md)、[任务拆分与恢复面板](../plans/wilderness-and-world-map.md) |
@@ -66,7 +66,8 @@ public record CraftingRecipeDef(
 ```
 
 - `requiredBuildingId == null` 的制作站无需建筑，例如 `hands`（徒手制作）；非空时该建筑必须已经建成，例如 `workbench` 制作站引用工作台建筑。制作站不是 `MachineState` 实例。
-- 制作配方属于 `stationId`，写入 `inputs`（必须非空）、`outputs`（必须非空，支持多输出）、`durationMillis > 0`，并可带 0 条或多条工具要求；另提供不带工具要求的 8 参数便捷构造器。
+- 制作配方属于 `stationId`，写入 `inputs`（必须非空）、`outputs`（资源输出，可为空 map）与 `toolOutputs`（工具 id 列表，可为空列表），两者至少一项非空；支持多资源输出与工具产出，`durationMillis > 0`，并可带 0 条或多条工具要求。旧的 8/9 参数构造器保留，`toolOutputs` 默认空列表。
+- **工具产出（S1.4）**：`toolOutputs` 中的每个 id 必须是已注册 `ToolDef`，同一配方不得重复。资源在制作周期完成时入库；工具则获得满耐久（已拥有但损坏/未满的同 id 工具被修满；已经满耐久时不产生新的入库项）。`AdvanceOutcome.gains` 用工具 id 记录“获得/修满一把”的产出，供离线报告与客户端展示。
 - 可用性 = 时代满足 `requiredAge` 且制作站要求（若需要建筑）已建成。`requiredAge` 不能早于制作站或所需建筑的解锁时代。
 - 运行时（已实现于 S1.2）只设一个“当前制作任务”槽：同一时间玩家只能推进一条制作配方，它和手工采集行动、设备循环并行。选定/切换时重置制作进度；切换前界面确认；一次周期在开始时扣除输入与工具耐久，完成时入库输出。工具/输入不足时待机，不静默吞唯一关键物品。
 - **进度字段代替独立 active 标志**：`craftingProgressMillis == 0` 表示当前没有已预扣原料的周期（刚选中、等待启动，或恰在周期边界完成）；`>0` 表示本周期原料与工具耐久已经扣除。`advance` 一旦成功启动制作周期就必然推进正时长，因此返回/写盘的状态不会出现“已扣料但零进度”的歧义；`selectCrafting` 后直接保存的状态只表示已选择、尚未扣料。
@@ -139,9 +140,9 @@ controller = (2, 0)，allowRotation = true，allowWallSharing = true
 
 ## 6. 后果与后续任务
 
-- S1.1 只新增静态定义与校验；S1.1 当时现有 21 项测试行为不变，新增 3 个内容骨架测试。S1.2 在这些定义之上启用制作行为，**内置内容包仍不注册制作配方**，因此当前正常新档的玩法与数值保持原样。
-- S1.2 已补齐：制作任务槽与 `advance` 行为、`GameState` schema v2 与 v1 迁移、命令/API、`SaveStateValidator` 校验与按条件显示的“手工制作”页。后续 S1.4 起才往内置目录加入真正的石器时代配方。
-- S1.3 已启用工具持有/消耗/修理；S1.4 起加入正式工具来源与石器配方；S1.6/S1.8 注册焦炉、冶炼炉内容与蓝图引用；W1.8 消费同一蓝图元数据做真实多方块校验。
+- S1.1 只新增静态定义与校验；S1.1 当时现有 21 项测试行为不变，新增 3 个内容骨架测试。S1.2 在这些定义之上启用制作行为，当时**内置内容包尚未注册制作配方**，正常新档玩法与数值保持原样。
+- S1.2 已补齐：制作任务槽与 `advance` 行为、`GameState` schema v2 与 v1 迁移、命令/API、`SaveStateValidator` 校验与按条件显示的“手工制作”页；S1.4 已往内置目录加入首批真正的石器配方与工具来源。
+- S1.3 已启用工具持有/消耗/修理；S1.4 已加入首批工具来源与石器配方；S1.6/S1.8 注册焦炉、冶炼炉内容与蓝图引用；W1.8 消费同一蓝图元数据做真实多方块校验。
 - 本次代码入口：`game-core/.../content/ToolDef.java`、`ToolRequirement.java`、`CraftingStationDef.java`、`CraftingRecipeDef.java`、`StructureBlueprintDef.java`、`BuildingDef.java`、`ContentCatalog.java`；接口测试入口 `ContentModelSkeletonTest.java` 与 `GameApiTest.java`。
 
 ## 7. 实施记录
@@ -163,3 +164,12 @@ controller = (2, 0)，allowRotation = true，allowWallSharing = true
 - **API**：新增 `POST /api/commands/repair-tool`（`{"toolId":"flint_axe"}`）；`StateResponse` 的 schema 字段不变，仍为 v2。
 - **界面**：采集行动卡显示工具要求（缺少可用工具时红色标注并显示“等待工具”，修复后自动恢复）；「手工制作」页新增「随身工具」区，显示耐久条、损坏标记、修理成本与修理按钮。内置目录无工具时该区不显示。
 - **验证**：新增 `ToolDurabilityEngineTest`（7 项：采集磨损/损坏停止、等待后修理恢复、修理归属/材料校验、周期中修理不重置进度且不重复扣耐久、切换行动不退款、制作先于采集争用工具、含采集工具的分块等价）；`SaveMigrationTest` 增加 v2 工具耐久 roundtrip；`GameApiTest` 增加修理未知工具的错误契约。完整测试共 **43** 项，全部通过；Playwright fixture 验证了等待工具、红色缺失 chip、损坏工具带、修理后扣料与恢复、内置目录导航不变。实现细节：`GameEngine`、`ContentCatalog`、`GameService`/`GameController`、[app.js](../../game-server/src/main/resources/static/app.js)、[styles.css](../../game-server/src/main/resources/static/styles.css)。
+
+### S1.4（已完成）
+
+- **内置起手链**：新增资源 `planks`（木板）、`sticks`（木棍）、`gravel`（沙砾）、`flint`（燧石）；工作台建筑 `workbench`（4 木板 + 4 木棍）；制作站 `hands`（无需建筑）与 `workbench`（需工作台）；4 把工具 `wood_axe`、`wood_pickaxe`、`flint_axe`、`flint_pickaxe`。
+- **配方**：徒手 `split_planks`（1 原木 → 2 木板，1 秒）、`whittle_sticks`（1 木板 → 2 木棍，0.8 秒）、`knap_flint`（3 沙砾 → 1 燧石，1.2 秒）；工作台 `wood_axe` / `wood_pickaxe`（2 木板 + 2 木棍）与 `flint_axe` / `flint_pickaxe`（再加 2 燧石）；`axe_split_planks`（1 原木 → 4 木板，0.7 秒，需要任意可用斧）。3:1 徒手燧石比例保留为后续研钵的对照基线。
+- **工具行动**：新增徒手 `gather_gravel`（2.5 秒 → 1 沙砾）；工具行动 `chop_with_wood_axe`（任意斧，2 秒 → 2 原木）、`fell_with_flint_axe`（燧石级斧，1.8 秒 → 3 原木）、`mine_with_pickaxe`（任意镐，2.5 秒 → 2 石块）、`quarry_with_flint_pickaxe`（燧石级镐，1.8 秒 → 3 石块）。工具基础耐久：木制 30、燧石 64；修复成本为木板 1，燧石工具另需燧石 1。
+- **工具产出**：`CraftingRecipeDef` 增加 `toolOutputs`（保留旧 8/9 参数构造器），资源输出可为空但资源/工具至少一项非空；目录校验工具 id 存在且不重复。`GameEngine` 制作完成时授予或修满工具到 `maxDurability`，并把真实耐久恢复计入 `AdvanceOutcome.gains`；离线报告据此显示工具名与图标。
+- **引导/界面**：导航四项（手工制作现在常驻）；新档引导更新为「采原木/沙砾 → 打制燧石、劈板、削棍 → 建工作台 → 做木/燧石工具 → 提速后建炭窑」。没有可用工具时，行动卡与工具门槛配方不提供开始按钮并红标缺失要求；有工具后立即出现按钮/绿色 chip。工作台在工坊页标为“制作站”，建成后提示去「手工制作」。短于 60 秒的非整秒周期显示小数秒（0.7/1.2/2.5 秒），避免四舍五入误导。
+- **验证**：`ContentCatalogTest` / `ContentModelSkeletonTest` / `GameApiTest` 更新为 21 资源、10 行动、8 建筑、4 工具、2 制作站、8 制作配方；`CraftingEngineTest` 增加工具产出/部分修复/满耐久不重复计增益测试；新增 `StoneAgeStarterTest`（3 项：新档路线到工作台 13.6 秒与木斧 18.4 秒，预算 2/6 分钟；3:1 燧石链与燧石斧；缺斧时配方/行动等待、有斧后解锁）。`GameServiceTest` 增加离线制作工具的报告回归；完整测试共 **48** 项，全部通过。无头 Chrome 用真实新档检查 10 张行动卡、8 张制作卡、引导、工作台“制作站/材料不足”状态，并用真实目录 + fixture 验证无斧→有斧时行动/配方按钮与工具带（30/30）切换，1440 与 1024 视口均无横向溢出。

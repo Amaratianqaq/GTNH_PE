@@ -32,13 +32,13 @@ class ToolDurabilityEngineTest {
     private static ContentCatalog toolCatalog() {
         ContentCatalog.Builder builder = ContentCatalog.builder("steam+tools/test");
         builder.add(new SteamAgeContentPack());
-        builder.tool(new ToolDef("flint_axe", "燧石斧", "🪓", "测试斧。", "axe", 1, 2, Map.of("wood", 1)));
+        builder.tool(new ToolDef("test_flint_axe", "燧石斧", "🪓", "测试斧。", "axe", 1, 2, Map.of("wood", 1)));
         builder.tool(new ToolDef("iron_axe", "铁斧", "🪓", "更高级的测试斧。", "axe", 2, 2));
         builder.tool(new ToolDef("flint_hammer", "燧石锤", "🔨", "测试锤。", "hammer", 1, 2));
-        builder.building(new BuildingDef("workbench", "工作台", "🧰",
+        builder.building(new BuildingDef("test_workbench", "工作台", "🧰",
                 "测试用制作站建筑。", "frontier", 1, Map.of("wood", 1)));
         builder.craftingStation(new CraftingStationDef("bench_station", "工作台制作", "🧰",
-                "需要工作台。", "frontier", "workbench"));
+                "需要工作台。", "frontier", "test_workbench"));
         builder.craftingRecipe(new CraftingRecipeDef("hammer_work", "bench_station", "锤加工",
                 "需要锤的测试配方。", "frontier", 2_000,
                 Map.of("wood", 1), Map.of("stone", 1), List.of(new ToolRequirement("hammer", 1))));
@@ -53,17 +53,17 @@ class ToolDurabilityEngineTest {
 
     @Test
     void gatheringWearsToolsAndStopsWhenAllMatchingToolsAreBroken() {
-        GameState state = TestGameStates.withTool(engine.newState(), "flint_axe", 2);
+        GameState state = TestGameStates.withTool(engine.newState(), "test_flint_axe", 2);
         state = TestGameStates.withTool(state, "iron_axe", 2);
         state = engine.selectAction(state, "chop_with_axe");
 
         AdvanceOutcome first = engine.advance(state, 1_000);
         assertEquals(1L, first.gains().get("wood"));
-        assertEquals(1L, first.state().toolDurability().get("flint_axe"));
+        assertEquals(1L, first.state().toolDurability().get("test_flint_axe"));
         assertEquals(2L, first.state().toolDurability().get("iron_axe"));
 
         AdvanceOutcome second = engine.advance(first.state(), 1_000);
-        assertEquals(0L, second.state().toolDurability().get("flint_axe"));
+        assertEquals(0L, second.state().toolDurability().get("test_flint_axe"));
         assertEquals(2L, second.state().toolDurability().get("iron_axe"));
 
         AdvanceOutcome third = engine.advance(second.state(), 1_000);
@@ -77,7 +77,7 @@ class ToolDurabilityEngineTest {
         assertEquals(4L, waiting.state().resources().get("wood"));
         assertEquals(0, waiting.state().actionProgressMillis());
         assertEquals("chop_with_axe", waiting.state().activeActionId());
-        assertTrue(waiting.state().toolDurability().containsKey("flint_axe"));
+        assertTrue(waiting.state().toolDurability().containsKey("test_flint_axe"));
         assertTrue(waiting.state().toolDurability().containsKey("iron_axe"));
         assertDoesNotThrow(() -> SaveStateValidator.validate(waiting.state(), catalog));
     }
@@ -86,30 +86,30 @@ class ToolDurabilityEngineTest {
     void waitingGatherActionResumesAfterRepairAndFullRepairIsANoOp() {
         GameState state = TestGameStates.stock(engine.newState(), "wood", 3);
         state = engine.selectAction(state, "chop_with_axe");
-        state = TestGameStates.withTool(state, "flint_axe", 0);
+        state = TestGameStates.withTool(state, "test_flint_axe", 0);
 
         AdvanceOutcome blocked = engine.advance(state, 5_000);
         assertTrue(blocked.gains().isEmpty());
         assertEquals(0, blocked.state().actionProgressMillis());
         assertEquals(3L, blocked.state().resources().get("wood"));
 
-        GameState repaired = engine.repairTool(blocked.state(), "flint_axe");
-        assertEquals(2L, repaired.toolDurability().get("flint_axe"));
+        GameState repaired = engine.repairTool(blocked.state(), "test_flint_axe");
+        assertEquals(2L, repaired.toolDurability().get("test_flint_axe"));
         assertEquals(2L, repaired.resources().get("wood"));
-        assertSame(repaired, engine.repairTool(repaired, "flint_axe"));
+        assertSame(repaired, engine.repairTool(repaired, "test_flint_axe"));
 
         AdvanceOutcome resumed = engine.advance(repaired, 1_000);
         assertEquals(1L, resumed.gains().get("wood"));
-        assertEquals(1L, resumed.state().toolDurability().get("flint_axe"));
+        assertEquals(1L, resumed.state().toolDurability().get("test_flint_axe"));
         assertEquals(3L, resumed.state().resources().get("wood"));
         assertEquals(0, resumed.state().actionProgressMillis());
     }
 
     @Test
     void repairRequiresOwnershipAndResources() {
-        GameState owned = TestGameStates.withTool(engine.newState(), "flint_axe", 1);
+        GameState owned = TestGameStates.withTool(engine.newState(), "test_flint_axe", 1);
         GameCommandException poor = assertThrows(GameCommandException.class,
-                () -> engine.repairTool(owned, "flint_axe"));
+                () -> engine.repairTool(owned, "test_flint_axe"));
         assertEquals(GameCommandException.Code.INSUFFICIENT_RESOURCES, poor.code());
 
         GameCommandException unowned = assertThrows(GameCommandException.class,
@@ -126,51 +126,51 @@ class ToolDurabilityEngineTest {
     @Test
     void repairingDuringACycleKeepsProgressAndDoesNotDoubleChargeWear() {
         GameState state = TestGameStates.stock(engine.newState(), "wood", 2);
-        state = TestGameStates.withTool(state, "flint_axe", 2);
+        state = TestGameStates.withTool(state, "test_flint_axe", 2);
         state = engine.selectAction(state, "chop_with_axe");
         AdvanceOutcome partial = engine.advance(state, 400);
-        assertEquals(1L, partial.state().toolDurability().get("flint_axe"));
+        assertEquals(1L, partial.state().toolDurability().get("test_flint_axe"));
         assertEquals(400, partial.state().actionProgressMillis());
 
-        GameState repaired = engine.repairTool(partial.state(), "flint_axe");
-        assertEquals(2L, repaired.toolDurability().get("flint_axe"));
+        GameState repaired = engine.repairTool(partial.state(), "test_flint_axe");
+        assertEquals(2L, repaired.toolDurability().get("test_flint_axe"));
         assertEquals(400, repaired.actionProgressMillis());
         assertEquals(1L, repaired.resources().get("wood"));
 
         AdvanceOutcome done = engine.advance(repaired, 600);
         assertEquals(1L, done.gains().get("wood"));
-        assertEquals(2L, done.state().toolDurability().get("flint_axe"));
+        assertEquals(2L, done.state().toolDurability().get("test_flint_axe"));
         assertEquals(2L, done.state().resources().get("wood"));
 
         AdvanceOutcome next = engine.advance(done.state(), 1_000);
-        assertEquals(1L, next.state().toolDurability().get("flint_axe"));
+        assertEquals(1L, next.state().toolDurability().get("test_flint_axe"));
         assertEquals(3L, next.state().resources().get("wood"));
     }
 
     @Test
     void switchingGatherActionForfeitsReservedDurabilityButNotAlreadyProducedOutputs() {
-        GameState state = TestGameStates.withTool(engine.newState(), "flint_axe", 2);
+        GameState state = TestGameStates.withTool(engine.newState(), "test_flint_axe", 2);
         state = engine.selectAction(state, "chop_with_axe");
         AdvanceOutcome partial = engine.advance(state, 400);
-        assertEquals(1L, partial.state().toolDurability().get("flint_axe"));
+        assertEquals(1L, partial.state().toolDurability().get("test_flint_axe"));
         assertEquals(400, partial.state().actionProgressMillis());
         assertTrue(partial.state().resources().isEmpty());
 
         GameState switched = engine.selectAction(partial.state(), "gather_stone");
         assertEquals("gather_stone", switched.activeActionId());
         assertEquals(0, switched.actionProgressMillis());
-        assertEquals(1L, switched.toolDurability().get("flint_axe"));
+        assertEquals(1L, switched.toolDurability().get("test_flint_axe"));
 
         AdvanceOutcome stone = engine.advance(switched, 4_000);
         assertEquals(1L, stone.gains().get("stone"));
         assertFalse(stone.gains().containsKey("wood"));
-        assertEquals(1L, stone.state().toolDurability().get("flint_axe"));
+        assertEquals(1L, stone.state().toolDurability().get("test_flint_axe"));
     }
 
     @Test
     void craftingUsesASharedToolBeforeTheGatherActionAtTheSameMoment() {
         GameState state = TestGameStates.stock(engine.newState(), "wood", 10, "stone", 10);
-        state = engine.build(state, "workbench");
+        state = engine.build(state, "test_workbench");
         state = TestGameStates.withTool(state, "flint_hammer", 1);
         state = engine.selectCrafting(state, "hammer_work");
         state = engine.selectAction(state, "chop_with_hammer");
@@ -189,7 +189,7 @@ class ToolDurabilityEngineTest {
 
     @Test
     void oneShotAndChunkedAdvanceRemainEqualWithGatherTools() {
-        GameState state = TestGameStates.withTool(engine.newState(), "flint_axe", 2);
+        GameState state = TestGameStates.withTool(engine.newState(), "test_flint_axe", 2);
         state = TestGameStates.withTool(state, "iron_axe", 5);
         state = engine.selectAction(state, "chop_with_axe");
 
@@ -204,7 +204,7 @@ class ToolDurabilityEngineTest {
 
         assertEquals(oneShot.state(), chunked);
         assertEquals(oneShot.gains(), chunkedGains);
-        assertEquals(0L, chunked.toolDurability().get("flint_axe"));
+        assertEquals(0L, chunked.toolDurability().get("test_flint_axe"));
         assertEquals(1L, chunked.toolDurability().get("iron_axe"));
         assertEquals(5L, chunked.resources().get("wood"));
         assertEquals(500, chunked.actionProgressMillis());

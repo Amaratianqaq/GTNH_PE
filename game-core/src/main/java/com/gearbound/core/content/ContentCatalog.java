@@ -421,7 +421,13 @@ public final class ContentCatalog {
                     problems.add("制作配方 " + recipe.id() + " 的 durationMillis 必须大于 0");
                 }
                 validateAmounts(problems, resources, "制作配方 " + recipe.id(), "inputs", recipe.inputs(), false);
-                validateAmounts(problems, resources, "制作配方 " + recipe.id(), "outputs", recipe.outputs(), false);
+                validateAmounts(problems, resources, "制作配方 " + recipe.id(), "outputs", recipe.outputs(), true);
+                validateToolOutputs(problems, tools, "制作配方 " + recipe.id(), recipe.toolOutputs());
+                boolean hasResourceOutputs = recipe.outputs() != null && !recipe.outputs().isEmpty();
+                boolean hasToolOutputs = recipe.toolOutputs() != null && !recipe.toolOutputs().isEmpty();
+                if (!hasResourceOutputs && !hasToolOutputs) {
+                    problems.add("制作配方 " + recipe.id() + " 的 outputs 与 toolOutputs 至少需要一项");
+                }
                 validateToolRequirements(problems, tools, "制作配方 " + recipe.id(), recipe.toolRequirements());
                 noteProduction(recipe.requiredAge(), recipe.outputs(), orderById, earliestProductionOrder);
             }
@@ -528,6 +534,31 @@ public final class ContentCatalog {
                 if (!satisfiable) {
                     problems.add(owner + " 的工具要求 " + family + "（至少 " + requirement.minTier()
                             + " 级）没有工具定义可满足");
+                }
+            }
+        }
+
+        private static void validateToolOutputs(
+                List<String> problems,
+                Map<String, ToolDef> tools,
+                String owner,
+                List<String> toolOutputs
+        ) {
+            if (toolOutputs == null) {
+                problems.add(owner + " 的 toolOutputs 不能为空");
+                return;
+            }
+            Set<String> seen = new LinkedHashSet<>();
+            for (String toolId : toolOutputs) {
+                if (toolId == null || toolId.isBlank()) {
+                    problems.add(owner + " 的 toolOutputs 包含空工具 id");
+                    continue;
+                }
+                if (!seen.add(toolId)) {
+                    problems.add(owner + " 的 toolOutputs 重复工具：" + toolId);
+                }
+                if (!tools.containsKey(toolId)) {
+                    problems.add(owner + " 的 toolOutputs 引用了未知工具：" + toolId);
                 }
             }
         }

@@ -20,6 +20,9 @@ public final class SteamAgeContentPack implements ContentPack {
         registerBuildings(b);
         registerRecipes(b);
         registerMilestones(b);
+        registerTools(b);
+        registerCraftingStations(b);
+        registerCraftingRecipes(b);
     }
 
     private static void registerAges(ContentCatalog.Builder b) {
@@ -33,6 +36,10 @@ public final class SteamAgeContentPack implements ContentPack {
 
     private static void registerResources(ContentCatalog.Builder b) {
         b.resource(new ResourceDef("wood", "原木", "🪵", "raw", "最基础的燃料与建材。"));
+        b.resource(new ResourceDef("planks", "木板", "🟫", "part", "劈开原木得到的木板，工作台与工具的骨架。"));
+        b.resource(new ResourceDef("sticks", "木棍", "🥢", "part", "削细的木棍，用于工具握柄与木制结构。"));
+        b.resource(new ResourceDef("gravel", "沙砾", "🪨", "raw", "河岸的松散沙砾；三捧沙砾可以打制一块燧石。"));
+        b.resource(new ResourceDef("flint", "燧石", "🔺", "raw", "敲开沙砾拣出的坚硬碎片，第一套耐用工具的刃与尖。"));
         b.resource(new ResourceDef("stone", "石块", "🪨", "raw", "垒起窑炉与工坊的骨架。"));
         b.resource(new ResourceDef("copper_ore", "铜矿石", "🟠", "raw", "地表可见的铜矿露头，可直接拾取。"));
         b.resource(new ResourceDef("tin_ore", "锡矿石", "⚪", "raw", "与铜熔合，得到坚韧的青铜。"));
@@ -55,17 +62,35 @@ public final class SteamAgeContentPack implements ContentPack {
     private static void registerActions(ContentCatalog.Builder b) {
         b.action(new GatherActionDef("gather_wood", "伐木", "🪓", "在营地边缘砍伐树木。",
                 "frontier", 3_000, counts("wood", 1)));
+        b.action(new GatherActionDef("gather_gravel", "挖取沙砾", "🪨",
+                "在河岸挖取沙砾；三捧沙砾可以打制一块燧石。",
+                "frontier", 2_500, counts("gravel", 1)));
         b.action(new GatherActionDef("gather_stone", "采石", "⛏️", "撬下裸露的岩块。",
                 "frontier", 4_000, counts("stone", 1)));
         b.action(new GatherActionDef("gather_copper", "拾矿·铜", "🟠", "从地表矿露头中捡拾铜矿石。",
                 "frontier", 5_000, counts("copper_ore", 1)));
         b.action(new GatherActionDef("gather_tin", "拾矿·锡", "⚪", "耐心淘找灰白色的锡石。",
                 "frontier", 6_000, counts("tin_ore", 1)));
+        b.action(new GatherActionDef("chop_with_wood_axe", "斧伐林木", "🪓",
+                "用任意可用斧砍伐，一次得到两块原木；每次消耗 1 点斧耐久。",
+                "frontier", 2_000, counts("wood", 2), List.of(new ToolRequirement("axe", 1))));
+        b.action(new GatherActionDef("fell_with_flint_axe", "燧石斧精伐", "🪓",
+                "只有燧石级斧才能劈开的老树，一次得到三块原木。",
+                "frontier", 1_800, counts("wood", 3), List.of(new ToolRequirement("axe", 2))));
+        b.action(new GatherActionDef("mine_with_pickaxe", "镐采石料", "⛏️",
+                "用任意可用镐撬下石块，一次得到两块；每次消耗 1 点镐耐久。",
+                "frontier", 2_500, counts("stone", 2), List.of(new ToolRequirement("pickaxe", 1))));
+        b.action(new GatherActionDef("quarry_with_flint_pickaxe", "燧石镐凿石", "⛏️",
+                "燧石镐才能凿开的硬岩，一次得到三块石块。",
+                "frontier", 1_800, counts("stone", 3), List.of(new ToolRequirement("pickaxe", 2))));
         b.action(new GatherActionDef("gather_iron", "开采·铁", "🧲", "用青铜镐开采深层铁矿。",
                 "bronze", 8_000, counts("iron_ore", 1)));
     }
 
     private static void registerBuildings(ContentCatalog.Builder b) {
+        b.building(new BuildingDef("workbench", "工作台", "🧰",
+                "第一张稳固的手工台。建好后解锁木制与燧石工具，以及用斧劈制更多木板的配方。",
+                "frontier", 1, counts("planks", 4, "sticks", 4)));
         b.building(new BuildingDef("kiln", "炭窑", "🔥",
                 "把原木闷烧成木炭。第一批炉火从这里开始。",
                 "frontier", 2, counts("stone", 12, "wood", 8)));
@@ -154,6 +179,57 @@ public final class SteamAgeContentPack implements ContentPack {
                 "为当前版本画上句号，也为下一段工业旅程留下接口。",
                 "steam", null,
                 List.of(new Requirement.LifetimeProduced("steam_core", 1))));
+    }
+
+    private static void registerTools(ContentCatalog.Builder b) {
+        b.tool(new ToolDef("wood_axe", "木斧", "🪓",
+                "木板与木棍捆成的入门斧。可执行斧伐行动，也能劈出更多木板；耐久较低。",
+                "axe", 1, 30, counts("planks", 1)));
+        b.tool(new ToolDef("wood_pickaxe", "木镐", "⛏️",
+                "木制镐头足以撬动浅层石料，比徒手省力得多。",
+                "pickaxe", 1, 30, counts("planks", 1)));
+        b.tool(new ToolDef("flint_axe", "燧石斧", "🪓",
+                "燧石刃更锋利也更耐用，可执行燧石级伐木；修理需要木板与燧石。",
+                "axe", 2, 64, counts("planks", 1, "flint", 1)));
+        b.tool(new ToolDef("flint_pickaxe", "燧石镐", "⛏️",
+                "燧石镐能凿下更硬的岩层，是炉火阶段之前最可靠的采石工具。",
+                "pickaxe", 2, 64, counts("planks", 1, "flint", 1)));
+    }
+
+    private static void registerCraftingStations(ContentCatalog.Builder b) {
+        b.craftingStation(new CraftingStationDef("hands", "徒手制作", "✋",
+                "不需要建筑：劈木板、削木棍、打制燧石都在这里完成。",
+                "frontier", null));
+        b.craftingStation(new CraftingStationDef("workbench", "工作台制作", "🧰",
+                "建成工作台后解锁木制与燧石工具，以及更高效的劈板工艺。",
+                "frontier", "workbench"));
+    }
+
+    private static void registerCraftingRecipes(ContentCatalog.Builder b) {
+        b.craftingRecipe(new CraftingRecipeDef("split_planks", "hands", "劈制木板",
+                "把一块原木劈成两块木板。", "frontier", 1_000,
+                counts("wood", 1), counts("planks", 2)));
+        b.craftingRecipe(new CraftingRecipeDef("whittle_sticks", "hands", "削制木棍",
+                "把一块木板削成两根木棍。", "frontier", 800,
+                counts("planks", 1), counts("sticks", 2)));
+        b.craftingRecipe(new CraftingRecipeDef("knap_flint", "hands", "打制燧石",
+                "三捧沙砾敲拣出一块可用的燧石；日后研钵会改善这个比例。", "frontier", 1_200,
+                counts("gravel", 3), counts("flint", 1)));
+        b.craftingRecipe(new CraftingRecipeDef("wood_axe", "workbench", "制作木斧",
+                "两块木板与两根木棍做成的入门斧。", "frontier", 2_000,
+                counts("planks", 2, "sticks", 2), counts(), List.of(), List.of("wood_axe")));
+        b.craftingRecipe(new CraftingRecipeDef("wood_pickaxe", "workbench", "制作木镐",
+                "两块木板与两根木棍做成的入门镐。", "frontier", 2_200,
+                counts("planks", 2, "sticks", 2), counts(), List.of(), List.of("wood_pickaxe")));
+        b.craftingRecipe(new CraftingRecipeDef("flint_axe", "workbench", "制作燧石斧",
+                "两块燧石嵌入木柄，做成第一把耐用斧。", "frontier", 2_500,
+                counts("planks", 2, "sticks", 2, "flint", 2), counts(), List.of(), List.of("flint_axe")));
+        b.craftingRecipe(new CraftingRecipeDef("flint_pickaxe", "workbench", "制作燧石镐",
+                "两块燧石嵌入木柄，做成第一把耐用镐。", "frontier", 2_800,
+                counts("planks", 2, "sticks", 2, "flint", 2), counts(), List.of(), List.of("flint_pickaxe")));
+        b.craftingRecipe(new CraftingRecipeDef("axe_split_planks", "workbench", "斧劈木板",
+                "用任意可用斧把一块原木劈成四块木板，只需 0.7 秒；徒手劈板则是 1 秒得两块。", "frontier", 700,
+                counts("wood", 1), counts("planks", 4), List.of(new ToolRequirement("axe", 1))));
     }
 
     private static Map<String, Integer> counts(Object... pairs) {

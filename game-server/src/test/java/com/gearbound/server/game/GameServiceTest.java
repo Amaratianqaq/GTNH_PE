@@ -3,6 +3,8 @@ package com.gearbound.server.game;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gearbound.core.content.ContentCatalog;
 import com.gearbound.core.engine.GameEngine;
+import com.gearbound.core.model.GameState;
+import com.gearbound.core.model.MachineState;
 import com.gearbound.server.api.StateResponse;
 import com.gearbound.server.config.GameProperties;
 import com.gearbound.server.persistence.JsonFileSaveRepository;
@@ -212,6 +214,38 @@ class GameServiceTest {
         SaveGame rewritten = fixture.repository.load().orElseThrow();
         assertEquals(SaveGame.CURRENT_SCHEMA_VERSION, rewritten.schemaVersion());
         assertTrue(Files.exists(fixture.repository.savePath()), "迁移后应写回正常存档");
+        fixture.service.shutdown();
+    }
+
+    @Test
+    void offlineCraftingOfAToolAppearsInTheReportAndToolState() {
+        MutableClock clock = new MutableClock(START);
+        Fixture fixture = fixture(clock);
+        GameState prepared = new GameState(
+                "frontier",
+                null,
+                0,
+                Map.of("planks", 2L, "sticks", 2L),
+                Map.of("planks", 2L, "sticks", 2L),
+                List.of(new MachineState("workbench#1", "workbench", null, true, false, 0)),
+                Set.of(),
+                "wood_axe",
+                0,
+                Map.of()
+        );
+        fixture.repository.save(new SaveGame(
+                SaveGame.CURRENT_SCHEMA_VERSION, catalog.contentVersion(), START, prepared));
+        clock.advance(HOUR);
+
+        fixture.service.initialize();
+        StateResponse state = fixture.service.state();
+
+        assertEquals(30L, state.toolDurability().get("wood_axe"));
+        assertEquals(0L, state.resources().getOrDefault("planks", 0L));
+        assertEquals(0L, state.resources().getOrDefault("sticks", 0L));
+        assertNotNull(state.offlineReport());
+        assertEquals(1L, state.offlineReport().gains().get("wood_axe"));
+        assertEquals("wood_axe", state.activeCraftingId());
         fixture.service.shutdown();
     }
 

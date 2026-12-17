@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -16,20 +17,20 @@ class ContentModelSkeletonTest {
     void aPackCanDeclareToolsStationsCraftingRecipesAndBlueprints() {
         ContentCatalog.Builder builder = ContentCatalog.builder("steam+skeleton/test");
         builder.add(new SteamAgeContentPack());
-        builder.resource(new ResourceDef("gravel", "沙砾", "🪨", "raw", "测试用沙砾。"));
-        builder.resource(new ResourceDef("flint", "燧石", "🔺", "raw", "测试用燧石。"));
-        builder.tool(new ToolDef("wood_pickaxe", "木镐", "⛏️", "测试用木镐。", "pickaxe", 1, 30));
-        builder.tool(new ToolDef("flint_pickaxe", "燧石镐", "⛏️", "测试用燧石镐。", "pickaxe", 2, 64));
-        builder.building(new BuildingDef("workbench", "工作台", "🧰", "测试用制作站建筑。",
+        builder.resource(new ResourceDef("test_gravel", "沙砾", "🪨", "raw", "测试用沙砾。"));
+        builder.resource(new ResourceDef("test_flint", "燧石", "🔺", "raw", "测试用燧石。"));
+        builder.tool(new ToolDef("test_wood_pickaxe", "木镐", "⛏️", "测试用木镐。", "pickaxe", 1, 30));
+        builder.tool(new ToolDef("test_flint_pickaxe", "燧石镐", "⛏️", "测试用燧石镐。", "pickaxe", 2, 64));
+        builder.building(new BuildingDef("test_workbench", "工作台", "🧰", "测试用制作站建筑。",
                 "frontier", 1, Map.of("wood", 2)));
-        builder.craftingStation(new CraftingStationDef("hands", "徒手制作", "✋",
+        builder.craftingStation(new CraftingStationDef("test_hands", "徒手制作", "✋",
                 "不需要建筑的制作站。", "frontier", null));
-        builder.craftingStation(new CraftingStationDef("workbench", "工作台制作", "🧰",
-                "需要先建好工作台。", "frontier", "workbench"));
-        builder.craftingRecipe(new CraftingRecipeDef("knap_flint", "hands", "打制燧石",
+        builder.craftingStation(new CraftingStationDef("test_workbench", "工作台制作", "🧰",
+                "需要先建好工作台。", "frontier", "test_workbench"));
+        builder.craftingRecipe(new CraftingRecipeDef("test_knap_flint", "test_hands", "打制燧石",
                 "把沙砾打制成燧石。", "frontier", 1_200,
-                Map.of("gravel", 1), Map.of("flint", 1)));
-        builder.craftingRecipe(new CraftingRecipeDef("test_tool_recipe", "workbench", "测试配方",
+                Map.of("test_gravel", 1), Map.of("test_flint", 1)));
+        builder.craftingRecipe(new CraftingRecipeDef("test_tool_recipe", "test_workbench", "测试配方",
                 "需要燧石级镐的制作。", "frontier", 2_000,
                 Map.of("wood", 1), Map.of("stone", 1), List.of(new ToolRequirement("pickaxe", 2))));
         builder.action(new GatherActionDef("test_tool_gather", "测试工具采集", "⛏️",
@@ -44,17 +45,16 @@ class ContentModelSkeletonTest {
                 "frontier", 1, Map.of("stone", 1), "test_oven_blueprint"));
         builder.milestone(new MilestoneDef("first_knapped_flint", "第一块燧石", "🔺",
                 "由制作配方产出的燧石可用于里程碑。", "frontier", null,
-                List.of(new Requirement.LifetimeProduced("flint", 1))));
+                List.of(new Requirement.LifetimeProduced("test_flint", 1))));
 
         ContentCatalog catalog = builder.build();
 
-        assertEquals(2, catalog.tools().size());
-        assertEquals("pickaxe", catalog.findTool("flint_pickaxe").orElseThrow().family());
-        assertEquals(2, catalog.craftingStations().size());
-        assertEquals("workbench", catalog.findCraftingStation("workbench").orElseThrow().requiredBuildingId());
-        assertNull(catalog.findCraftingStation("hands").orElseThrow().requiredBuildingId());
-        assertEquals(List.of("knap_flint"),
-                catalog.craftingRecipesForStation("hands").stream().map(CraftingRecipeDef::id).toList());
+        assertTrue(catalog.findTool("test_wood_pickaxe").isPresent());
+        assertEquals("pickaxe", catalog.findTool("test_flint_pickaxe").orElseThrow().family());
+        assertEquals("test_workbench", catalog.findCraftingStation("test_workbench").orElseThrow().requiredBuildingId());
+        assertNull(catalog.findCraftingStation("test_hands").orElseThrow().requiredBuildingId());
+        assertEquals(List.of("test_knap_flint"),
+                catalog.craftingRecipesForStation("test_hands").stream().map(CraftingRecipeDef::id).toList());
         assertEquals(List.of(new ToolRequirement("pickaxe", 2)),
                 catalog.findCraftingRecipe("test_tool_recipe").orElseThrow().toolRequirements());
         assertEquals(List.of(new ToolRequirement("pickaxe", 2)),
@@ -67,12 +67,16 @@ class ContentModelSkeletonTest {
     }
 
     @Test
-    void builtInCatalogKeepsTheNewSectionsEmptyUntilContentTasksLand() {
+    void builtInCatalogShipsTheStarterCraftingChain() {
         ContentCatalog catalog = ContentCatalog.steamAge();
 
-        assertTrue(catalog.tools().isEmpty());
-        assertTrue(catalog.craftingStations().isEmpty());
-        assertTrue(catalog.craftingRecipes().isEmpty());
+        assertFalse(catalog.tools().isEmpty());
+        assertTrue(catalog.findTool("wood_axe").isPresent());
+        assertTrue(catalog.findTool("flint_pickaxe").isPresent());
+        assertEquals("workbench", catalog.findCraftingStation("workbench").orElseThrow().requiredBuildingId());
+        assertNull(catalog.findCraftingStation("hands").orElseThrow().requiredBuildingId());
+        assertTrue(catalog.findCraftingRecipe("knap_flint").isPresent());
+        assertTrue(catalog.findCraftingRecipe("flint_pickaxe").isPresent());
         assertTrue(catalog.structureBlueprints().isEmpty());
     }
 
@@ -99,6 +103,11 @@ class ContentModelSkeletonTest {
                 Map.of(), Map.of("not_a_resource", 1),
                 List.of(new ToolRequirement("unknown_family", 1),
                         new ToolRequirement("unknown_family", 2))));
+        builder.craftingRecipe(new CraftingRecipeDef("bad_tool_outputs", "hands", "坏工具产出",
+                "用于汇总错误。", "frontier", 1_000, Map.of("wood", 1), Map.of(),
+                List.of(), List.of("no_such_tool", "no_such_tool")));
+        builder.craftingRecipe(new CraftingRecipeDef("bad_empty_outputs", "hands", "无产出制作",
+                "用于汇总错误。", "frontier", 1_000, Map.of("wood", 1), Map.of()));
 
         ContentValidationException error = assertThrows(ContentValidationException.class, builder::build);
         String message = error.getMessage();
@@ -118,5 +127,8 @@ class ContentModelSkeletonTest {
         assertTrue(message.contains("未知资源：not_a_resource"));
         assertTrue(message.contains("重复提出要求"));
         assertTrue(message.contains("没有工具定义可满足"));
+        assertTrue(message.contains("toolOutputs 引用了未知工具：no_such_tool"));
+        assertTrue(message.contains("toolOutputs 重复工具：no_such_tool"));
+        assertTrue(message.contains("outputs 与 toolOutputs 至少需要一项"));
     }
 }
