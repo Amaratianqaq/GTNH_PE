@@ -7,6 +7,9 @@ import java.util.Optional;
  */
 public interface SaveRepository {
 
+    /**
+     * 读取存档并返回当前 schemaVersion。旧版本必须由实现先完成迁移，或者明确抛错。
+     */
     Optional<SaveGame> load();
 
     void save(SaveGame save);

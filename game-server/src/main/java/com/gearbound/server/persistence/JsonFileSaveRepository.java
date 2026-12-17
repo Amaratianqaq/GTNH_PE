@@ -1,5 +1,6 @@
 package com.gearbound.server.persistence;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gearbound.server.config.GameProperties;
 import org.springframework.stereotype.Repository;
@@ -33,8 +34,25 @@ public class JsonFileSaveRepository implements SaveRepository {
             return Optional.empty();
         }
         try {
-            SaveGame save = objectMapper.readValue(savePath.toFile(), SaveGame.class);
+            JsonNode root = objectMapper.readTree(savePath.toFile());
+            if (root == null || !root.isObject()) {
+                throw new SaveLoadException("存档根节点不是 JSON 对象");
+            }
+            int version = root.path("schemaVersion").asInt(-1);
+            SaveGame save;
+            if (version == 1) {
+                LegacySaveV1.SaveGame legacy = objectMapper.treeToValue(root, LegacySaveV1.SaveGame.class);
+                save = SaveMigrations.fromV1(legacy);
+            } else if (version == SaveGame.CURRENT_SCHEMA_VERSION) {
+                save = objectMapper.treeToValue(root, SaveGame.class);
+            } else {
+                throw new SaveLoadException("不支持的存档 schemaVersion="
+                        + (version < 0 ? "缺失" : version)
+                        + "，支持 1 到 " + SaveGame.CURRENT_SCHEMA_VERSION);
+            }
             return Optional.ofNullable(save);
+        } catch (SaveLoadException error) {
+            throw error;
         } catch (Exception error) {
             throw new SaveLoadException("无法解析存档文件 " + savePath + "：" + error.getMessage(), error);
         }

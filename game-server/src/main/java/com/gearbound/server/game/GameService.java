@@ -114,6 +114,14 @@ public class GameService {
         return applyCommand(current -> engine.selectAction(current, actionId));
     }
 
+    public synchronized StateResponse selectCrafting(String recipeId) {
+        return applyCommand(current -> engine.selectCrafting(current, recipeId));
+    }
+
+    public synchronized StateResponse stopCrafting() {
+        return applyCommand(engine::stopCrafting);
+    }
+
     public synchronized StateResponse build(String buildingId) {
         return applyCommand(current -> engine.build(current, buildingId));
     }

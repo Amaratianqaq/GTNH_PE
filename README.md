@@ -16,8 +16,9 @@
 - **离线结算**：服务端权威时钟；离开后按 100% 效率继续结算，最多计入 8 小时；回归时展示入库物资及超出上限的时长。
 - **可靠存档**：JSON 文件、临时文件原子替换、上一版本 `.bak` 备份、读取时语义校验、坏档隔离保留。
 - **可扩展内核**：`ContentPack` 叠加内容；`FutureAgeExtensionTest` 已在不修改引擎的前提下追加“电力时代”验证通过。
+- **石器制作骨架**：工具定义与条件、制作站配方、单制作任务槽、schema v2 与 v1→v2 迁移已经落地。内置内容包暂未启用制作配方，因此当前可玩内容与上一版一致。
 - **PC Web 界面**：原生 HTML/CSS/ES Module，无前端构建步骤；仅面向 PC 桌面浏览器，不提供手机/平板布局。1440×900 与 1024×768 桌面视口均已实际检查，无横向溢出。
-- **自动化测试**：21 个 JUnit 测试，覆盖内容校验、规则引擎、离线上限、存档恢复、坏档处理与 HTTP 接口契约。
+- **自动化测试**：35 个 JUnit 测试，覆盖内容校验、制作与工具规则、离线结算、存档迁移/恢复、坏档处理与 HTTP 接口契约。
 
 ## 快速启动
 
@@ -114,14 +115,14 @@ GTNH_PE/
 
 ## 长任务路线（规划中）
 
-下一阶段是把「荒野手作」按 GTNH 石器时代细化，并在之后接入 PC 端 2D 开放世界地图；这部分**尚未实现**，已先拆成可暂停的小任务：
+下一阶段是把「荒野手作」按 GTNH 石器时代细化，并在之后接入 PC 端 2D 开放世界地图。正式石器内容与 2D 世界**尚未上线**，目前已完成内容模型与制作引擎骨架，并按可暂停的小任务推进：
 
 - [GTNH 石器时代基线调研](docs/research/gtnh-stone-age-baseline.md)：官方 Wiki 事实、版本与本地化取舍。
 - [内容模型 ADR 0001](docs/adr/0001-stone-age-content-model.md)：工具、制作站、制作配方与多方块蓝图的数据模型和存档演进顺序。
 - [荒野手作设计草案](docs/design/stone-age.md)：内容清单、系统缺口、首次解锁节奏、平衡公式、地图纵切和待确认决策。
 - [长任务拆分与恢复面板](docs/plans/wilderness-and-world-map.md)：M0 / S / W / R 四轨任务、依赖、验收条件与暂停/继续协议。
 
-恢复开发时先读计划页顶部“恢复面板”；当前已完成 **S1.1 内容模型 ADR 与接口骨架**，下一个任务是 **S1.2 制作槽与存档 schema v2**。
+恢复开发时先读计划页顶部“恢复面板”；当前已完成 **S1.1 内容模型骨架**与 **S1.2 制作槽/存档 schema v2**，下一个任务是 **S1.3 工具耐久与修理**。
 
 ## HTTP 接口摘要
 
@@ -132,11 +133,15 @@ GTNH_PE/
 | `GET /api/catalog` | — | 内容目录、界面渲染数据、离线上限与版本 |
 | `GET /api/state` | — | 结算到当前时刻的状态；可能携带待确认的 `offlineReport` |
 | `POST /api/commands/select-action` | `{"actionId":"gather_wood"}` | 选择手工行动；切换会清空行动进度 |
+| `POST /api/commands/select-crafting` | `{"recipeId":"knap_flint"}` | 选择制作站配方作为当前唯一制作任务 |
+| `POST /api/commands/stop-crafting` | — | 停止当前制作任务；当前周期已扣投入不退回 |
 | `POST /api/commands/build` | `{"buildingId":"kiln"}` | 扣除材料并新建一台设备实例 |
 | `POST /api/commands/set-recipe` | `{"machineId":"smelter#1","recipeId":"smelt_tin"}` | 更换设备配方并重置该实例本轮进度 |
 | `POST /api/commands/set-enabled` | `{"machineId":"kiln#1","enabled":false}` | 暂停或继续设备 |
 | `POST /api/commands/claim-milestone` | `{"milestoneId":"bronze_age"}` | 领取达成条件的里程碑，可能推进时代 |
 | `POST /api/commands/ack-offline-report` | — | 确认并关闭离线报告 |
+
+`/api/state` 现同时返回 `activeCraftingId`、`craftingProgressMillis` 与 `toolDurability`；`/api/catalog` 返回 `tools`、`craftingStations`、`craftingRecipes` 与 `structureBlueprints`（当前内置目录均暂未注册，因此为空数组）。
 
 玩法错误返回 `{"code":"INSUFFICIENT_RESOURCES","message":"…中文说明…"}`；常见状态码为 `400`（请求无效）、`404`（对象不存在）、`409`（条件不满足或资源不足）。示例：
 
@@ -151,10 +156,11 @@ GTNH_PE/
 
 默认写入 `./data/save.json`（相对于启动进程的工作目录），同目录保留上一个成功版本的 `save.json.bak`。写盘顺序是：写 `.tmp` → 备份旧档 → 原子替换。读取时会校验：
 
-- 存档版本与当前 `schemaVersion` 一致；
-- 所有时代、资源、行动、设备、配方、里程碑 ID 都存在于当前内容目录；
+- 当前 `schemaVersion = 2`；读到 v1 存档时由 `LegacySaveV1 → SaveMigrations` 迁移并补齐新的制作/工具空状态，未知版本被拒绝并隔离；
+- 所有时代、资源、行动、设备、配方、里程碑、工具与制作配方 ID 都存在于当前内容目录；
 - 资源不为负且不超过 `long` 安全上限；库存不超过累计产出；
 - 设备数量不超过上限，配方属于对应设备且已解锁，进度不超过周期；
+- 当前制作配方、制作站与所需建筑有效，制作进度不超过周期；工具耐久在允许范围内；
 - 已领取里程碑与当前时代一致。
 
 解析或校验失败时，原文件会先被改名为 `save.corrupt-<时间戳>.json` 保留，然后才创建新游戏，不会静默覆盖坏档。恢复可手工把 `.bak` 复制回 `save.json`。**不要同时运行两个进程指向同一个存档。**

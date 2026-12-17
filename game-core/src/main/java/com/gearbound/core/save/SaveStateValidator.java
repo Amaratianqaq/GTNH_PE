@@ -1,9 +1,12 @@
 package com.gearbound.core.save;
 
 import com.gearbound.core.content.ContentCatalog;
+import com.gearbound.core.content.CraftingRecipeDef;
+import com.gearbound.core.content.CraftingStationDef;
 import com.gearbound.core.content.GatherActionDef;
 import com.gearbound.core.content.MilestoneDef;
 import com.gearbound.core.content.RecipeDef;
+import com.gearbound.core.content.ToolDef;
 import com.gearbound.core.model.GameState;
 import com.gearbound.core.model.MachineState;
 
@@ -40,6 +43,16 @@ public final class SaveStateValidator {
                 problems.add("库存中的 " + resourceId + " 超过了累计产出");
             }
         });
+        for (Map.Entry<String, Long> entry : state.toolDurability().entrySet()) {
+            ToolDef tool = catalog.findTool(entry.getKey()).orElse(null);
+            if (tool == null) {
+                problems.add("工具耐久包含未知工具：" + entry.getKey());
+            } else if (entry.getValue() == null || entry.getValue() < 0
+                    || entry.getValue() > tool.maxDurability()) {
+                problems.add("工具 " + entry.getKey() + " 的耐久越界：" + entry.getValue()
+                        + "（上限 " + tool.maxDurability() + "）");
+            }
+        }
 
         if (state.activeActionId() != null) {
             GatherActionDef action = catalog.findAction(state.activeActionId()).orElse(null);
@@ -51,6 +64,33 @@ public final class SaveStateValidator {
                 }
                 if (state.actionProgressMillis() >= action.durationMillis()) {
                     problems.add("行动 " + action.id() + " 的进度不小于其周期");
+                }
+            }
+        }
+
+        if (state.activeCraftingId() != null) {
+            CraftingRecipeDef recipe = catalog.findCraftingRecipe(state.activeCraftingId()).orElse(null);
+            if (recipe == null) {
+                problems.add("未知制作配方：" + state.activeCraftingId());
+            } else {
+                if (ageValid && !catalog.isUnlocked(recipe.requiredAge(), state.ageId())) {
+                    problems.add("制作配方 " + recipe.id() + " 在当前时代尚未解锁");
+                }
+                CraftingStationDef station = catalog.findCraftingStation(recipe.stationId()).orElse(null);
+                if (station == null) {
+                    problems.add("制作配方 " + recipe.id() + " 引用了未知制作站：" + recipe.stationId());
+                } else {
+                    if (ageValid && !catalog.isUnlocked(station.requiredAge(), state.ageId())) {
+                        problems.add("制作站 " + station.id() + " 在当前时代尚未解锁");
+                    }
+                    if (station.requiredBuildingId() != null && state.machines().stream()
+                            .noneMatch(machine -> machine.buildingId().equals(station.requiredBuildingId()))) {
+                        problems.add("制作配方 " + recipe.id() + " 所需的建筑尚未建成："
+                                + station.requiredBuildingId());
+                    }
+                }
+                if (state.craftingProgressMillis() >= recipe.durationMillis()) {
+                    problems.add("制作配方 " + recipe.id() + " 的进度不小于其周期");
                 }
             }
         }

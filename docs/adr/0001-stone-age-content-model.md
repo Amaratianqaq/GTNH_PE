@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 |---|---|
-| 状态 | 已采纳（S1.1 接口骨架已落地；运行时行为留给 S1.2/S1.3） |
+| 状态 | 已采纳（S1.1 定义骨架、S1.2 制作槽与 schema v2 已落地；工具耐久/修理行为留给 S1.3） |
 | 日期 | 2026-12-17 |
 | 关联任务 | S1.1；直接影响 S1.2、S1.3、S1.6、S1.8、W1.1、W1.3、W1.8 |
 | 关联文档 | [荒野手作设计草案](../design/stone-age.md)、[任务拆分与恢复面板](../plans/wilderness-and-world-map.md) |
@@ -64,7 +64,9 @@ public record CraftingRecipeDef(
 - `requiredBuildingId == null` 的制作站无需建筑，例如 `hands`（徒手制作）；非空时该建筑必须已经建成，例如 `workbench` 制作站引用工作台建筑。制作站不是 `MachineState` 实例。
 - 制作配方属于 `stationId`，写入 `inputs`（必须非空）、`outputs`（必须非空，支持多输出）、`durationMillis > 0`，并可带 0 条或多条工具要求；另提供不带工具要求的 8 参数便捷构造器。
 - 可用性 = 时代满足 `requiredAge` 且制作站要求（若需要建筑）已建成。`requiredAge` 不能早于制作站或所需建筑的解锁时代。
-- 运行时（S1.2）只设一个“当前制作任务”槽：同一时间玩家只能推进一条制作配方，它和手工采集行动、设备循环并行。选定/切换时重置制作进度；切换前界面确认；一次周期在开始时扣除输入与工具耐久，完成时入库输出。工具/输入不足时待机，不静默吞唯一关键物品。
+- 运行时（已实现于 S1.2）只设一个“当前制作任务”槽：同一时间玩家只能推进一条制作配方，它和手工采集行动、设备循环并行。选定/切换时重置制作进度；切换前界面确认；一次周期在开始时扣除输入与工具耐久，完成时入库输出。工具/输入不足时待机，不静默吞唯一关键物品。
+- **进度字段代替独立 active 标志**：`craftingProgressMillis == 0` 表示当前没有已预扣原料的周期（刚选中、等待启动，或恰在周期边界完成）；`>0` 表示本周期原料与工具耐久已经扣除。`advance` 一旦成功启动制作周期就必然推进正时长，因此返回/写盘的状态不会出现“已扣料但零进度”的歧义；`selectCrafting` 后直接保存的状态只表示已选择、尚未扣料。
+- **争用顺序**：同一事件时刻，先尝试启动当前制作任务（扣共享原料与工具耐久），再让自动设备按实例顺序启动；设备之间原有的贪心顺序不变。这样玩家明确选定的制作不会被自动设备插队。
 - 为什么不让工作台成为普通 `RecipeDef` 设备：徒手制作没有设备实例；制作需要工具条件、单任务槽与不同的 UI 语义。强行共用会让 `MachineState` 既表示自动设备又表示制作站，破坏现有设备模拟的清晰性。
 - 现有 `RecipeDef` 在 S1.1 **不增加工具字段**。如果后续证明某些机器配方也需要工具条件，再以兼容方式扩展；首版铁工具/板材相关工具条件走 `CraftingRecipeDef`。
 
@@ -112,14 +114,14 @@ controller = (2, 0)，allowRotation = true，allowWallSharing = true
 
 | 阶段 | schemaVersion | 状态变化 | 迁移要求 |
 |---|---:|---|---|
-| S1.1（本任务） | 1 | 无；只加静态定义 | 无 |
-| S1.2 | 2 | 增加 `activeCraftingId`、`craftingProgressMillis`、`toolDurability`（预留，先为空） | 实现 v1→v2：旧档补默认值（null/0/空 map）；读档支持 v1 与 v2 |
-| S1.3 | 2 | 启用 `toolDurability` 的耐久/修理逻辑，不再加字段 | 用 S1.2 的迁移测试覆盖旧工具默认空档 |
+| S1.1（已完成） | 1 | 无；只加静态定义 | 无 |
+| S1.2（已完成） | 2 | 增加 `activeCraftingId`、`craftingProgressMillis`、`toolDurability`（预留，先为空） | 实现 v1→v2：旧档补默认值（null/0/空 map）；读档支持 v1 与 v2 |
+| S1.3（下一步） | 2 | 启用 `toolDurability` 的耐久/修理逻辑，不再加字段 | 用 S1.2 的迁移测试覆盖旧工具默认空档 |
 | W1.3 | 3 | 加入 `world` 状态（按 W1.1 划分归属） | 实现 v2→v3 并链式迁移 v1→v2→v3；v1 档不会因缺少世界字段被拒 |
 
-`toolDurability` 首版是 `Map<String, Long>`：键为 `ToolDef.id`，值为剩余耐久（0 表示已拥有但损坏；无键表示未拥有）。本版不保存同名工具的多个实例；`maxDurability` 从当前目录读取，因此修改数值无需改存档。
+`toolDurability` 首版是 `Map<String, Long>`：键为 `ToolDef.id`，值为剩余耐久（0 表示已拥有但损坏；无键表示未拥有）。本版不保存同名工具的多个实例；`maxDurability` 从当前目录读取，调高上限不需要迁移；若下调上限，旧档可能越界，S1.3 必须提供夹取迁移或明确的校验/拒绝策略。
 
-> S1.2 若在实现中发现本表与原计划的字段名/迁移方式冲突，应先更新本 ADR，再改代码与计划页；不能让 schema 版本号在没有迁移的情况下跳变。
+> 实施时若发现本表与原计划的字段名/迁移方式冲突，应先更新本 ADR，再改代码与计划页；不能让 schema 版本号在没有迁移的情况下跳变。
 
 ## 5. 被否决的替代方案
 
@@ -133,7 +135,16 @@ controller = (2, 0)，allowRotation = true，allowWallSharing = true
 
 ## 6. 后果与后续任务
 
-- S1.1 只新增静态定义与校验，因此现有 21 项测试行为不变、存档与游戏循环零影响；新增 3 个内容骨架测试，其中 1 个验证制作配方可作为里程碑产出来源。
-- S1.2 必须补齐：制作任务槽与 `advance` 行为、`GameState` schema v2 与 v1 迁移、命令/API 与 `SaveStateValidator` 校验。在完成之前，新定义不会产生玩法效果。
+- S1.1 只新增静态定义与校验；S1.1 当时现有 21 项测试行为不变，新增 3 个内容骨架测试。S1.2 在这些定义之上启用制作行为，**内置内容包仍不注册制作配方**，因此当前正常新档的玩法与数值保持原样。
+- S1.2 已补齐：制作任务槽与 `advance` 行为、`GameState` schema v2 与 v1 迁移、命令/API、`SaveStateValidator` 校验与按条件显示的“手工制作”页。后续 S1.4 起才往内置目录加入真正的石器时代配方。
 - S1.3 启用工具持有/消耗/修理；S1.6/S1.8 注册焦炉、冶炼炉内容与蓝图引用；W1.8 消费同一蓝图元数据做真实多方块校验。
 - 本次代码入口：`game-core/.../content/ToolDef.java`、`ToolRequirement.java`、`CraftingStationDef.java`、`CraftingRecipeDef.java`、`StructureBlueprintDef.java`、`BuildingDef.java`、`ContentCatalog.java`；接口测试入口 `ContentModelSkeletonTest.java` 与 `GameApiTest.java`。
+
+## 7. 实施记录（S1.2）
+
+- **规则**：`GameEngine.selectCrafting` / `stopCrafting` / `advance` 实现制作任务；`GameState` 追加 `activeCraftingId`、`craftingProgressMillis`、`toolDurability`。`advance` 在每次可能启动制作周期时先尝试制作，再启动设备；工具选择按 ADR 的等级/耐久/ID 规则，扣 1 耐久，0 视为损坏且仍保留在 map 中。分块推进与一次推进在制作/工具存在时仍相等。
+- **存档**：`SaveGame.CURRENT_SCHEMA_VERSION = 2`。`JsonFileSaveRepository.load()` 读取 `schemaVersion`：1 → `LegacySaveV1` → `SaveMigrations.fromV1`（补 `null / 0 / 空 map`）；2 → 当前 `SaveGame`；其他版本拒绝并走既有坏档隔离。旧档迁移成功后写回 v2。
+- **校验**：`SaveStateValidator` 增加当前制作配方是否已知/已解锁、制作站所需建筑是否建成、制作进度小于周期、工具 ID 已知且耐久不超过 `maxDurability`。
+- **API**：`StateResponse` 增加 `activeCraftingId`、`craftingProgressMillis`、`toolDurability`；新增 `POST /api/commands/select-crafting`（`{"recipeId":"..."}`）与 `POST /api/commands/stop-crafting`。`/api/catalog` 的 `saveSchemaVersion` 现在是 2。
+- **界面**：当目录中存在制作配方时，PC 导航增加「手工制作」页：按制作站分组，展示配方输入/输出/时间、工具要求与是否已有可用工具（绿色标识），支持开始、切换确认、停止确认与实时进度；内置目录尚无配方时该页不显示，现有导航保持三项。
+- **验证**：`CraftingEngineTest`（8 项）、`SaveMigrationTest`（2 项）新增；`GameServiceTest` 增加 v1 启动迁移；`GameApiTest` 校验 schema 2、状态新字段与新命令。完整测试共 **35** 项，全部通过；临时目录中的无头 Chrome 对内置目录和含制作炉目录的 fixture 做了 UI 验证。UI 验证脚本不随仓库提交。

@@ -14,7 +14,7 @@ public record SaveGame(
         GameState state
 ) {
 
-    public static final int CURRENT_SCHEMA_VERSION = 1;
+    public static final int CURRENT_SCHEMA_VERSION = 2;
 
     public SaveGame {
         Objects.requireNonNull(state, "state");

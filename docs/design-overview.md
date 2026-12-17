@@ -125,8 +125,11 @@ sequenceDiagram
 | `ageId` | String | 当前时代 ID；初始为内容目录中 `order = 0` 的时代 |
 | `activeActionId` | String? | 当前唯一的手工行动；未选择时为 `null` |
 | `actionProgressMillis` | long | 当前行动周期进度，`0 ≤ p < duration` |
+| `activeCraftingId` | String? | 当前制作任务所属的制作配方；未选择时为 `null` |
+| `craftingProgressMillis` | long | 制作周期进度；`0` 表示当前没有已预扣原料的周期，`>0` 表示本周期原料/工具耐久已扣除 |
+| `toolDurability` | Map<String, Long> | 已拥有工具的剩余耐久；无键表示未拥有，`0` 表示已拥有但损坏 |
 | `resources` | Map<String, Long> | 当前库存；引擎会移除数量为 0 的键 |
-| `lifetimeProduced` | Map<String, Long> | 从行动/设备配方累计入库的数量（不因建造扣减） |
+| `lifetimeProduced` | Map<String, Long> | 从行动/制作配方/设备配方累计入库的数量（不因建造扣减） |
 | `machines` | List<MachineState> | 已建成设备实例，按建造顺序排列 |
 | `claimedMilestones` | Set<String> | 已领取的里程碑 ID |
 
@@ -135,6 +138,7 @@ sequenceDiagram
 - `enabled = false` 表示暂停；如果暂停时 `active = true`，本周期已扣的投入和进度会保留，继续后接着跑。
 - `active = true` 表示本周期输入已在周期开始时扣除、正在等待完成。
 - 只有配方建筑才有 `active` 进度；`steam_engine` 是没有配方的时代建筑。
+- 制作任务没有额外的 active 布尔字段：选中的配方 + `craftingProgressMillis` 一起说明“未启动/等待中”或“本周期已扣料正在推进”。选配方/新建配方边界时进度为 0、不预留原料；`advance` 成功启动周期后返回的状态进度必为正。
 
 ### 4.2 内容定义
 
@@ -143,19 +147,24 @@ sequenceDiagram
 | `AgeDef` | `order, id, name, icon, summary` | 线性时代；`order` 从 0 连续递增 |
 | `ResourceDef` | `id, name, icon, category, description` | 材料库与所有配方引用的资源 |
 | `GatherActionDef` | `requiredAge, durationMillis, outputs` | 无输入、单次产出；同一时间只能选中一项 |
-| `BuildingDef` | `requiredAge, maxCount, cost` | 可建多台的设备类型，或一次性时代建筑 |
+| `BuildingDef` | `requiredAge, maxCount, cost, blueprintId?` | 可建多台的设备类型、一次性时代建筑，或引用 2D 多块蓝图的设备 |
 | `RecipeDef` | `buildingId, requiredAge, durationMillis, inputs, outputs` | 绑定到设备类型；每台实例选择其中一个 |
 | `MilestoneDef` | `requiredAge, advancesToAge?, requirements[]` | 可领取条件；`advancesToAge` 非空时推进到下一个时代 |
 | `Requirement`（sealed） | `HaveResource` / `LifetimeProduced` / `BuildingCount` | 里程碑条件；按类型求值并可序列化到前端 |
+| `ToolDef` / `ToolRequirement` | `family, tier, maxDurability` / `family, minTier` | 工具静态定义，以及制作配方对某类工具的最低等级要求 |
+| `CraftingStationDef` / `CraftingRecipeDef` | `requiredAge, requiredBuildingId?` / `stationId, durationMillis, inputs, outputs, toolRequirements[]` | 制作站与带时间、工具条件的制作配方 |
+| `StructureBlueprintDef` | `width, height, rows, legend, controllerX/Y, allowRotation, allowWallSharing` | 2D 多方块占位蓝图元数据；世界层 W1.8 负责最终校验/实例化 |
 
 `ContentCatalog` 是经校验的只读目录，提供 `isUnlocked(requiredAge, currentAge)` 与按设备查配方等查询。解锁判断只比较时代 `order`，没有任何具体时代名分支。
 
-S1.1 已加入尚未接入玩法的静态骨架：`ToolDef`、`ToolRequirement`、`CraftingStationDef`、`CraftingRecipeDef`、`StructureBlueprintDef` 与 `BuildingDef.blueprintId`。内置内容包暂未注册这些条目，`/api/catalog` 中对应数组为空；设计决定见 [ADR 0001](adr/0001-stone-age-content-model.md)。
+S1.1 加入了上述静态定义与校验，S1.2 启用了制作任务、工具条件与 v2 存档。**内置内容包仍不注册任何制作/工具/蓝图条目**，所以当前正常新档的资源、设备与数值仍与上一版一致，`/api/catalog` 中对应数组为空；S1.4 起才加入正式的石器时代内容。设计决定见 [ADR 0001](adr/0001-stone-age-content-model.md)。
 
 ### 4.3 关键不变量
 
-- 任何时刻至多一项手工行动；只有它和 `enabled && active` 的设备会推进周期。
-- 配方输入在周期**开始**时扣除，输出在周期**结束**时加入库存与累计产出；不会凭空出现中间态材料。
+- 任何时刻至多一项手工行动、一个当前制作任务；只有启用手工行动、选中的制作周期和 `enabled && active` 的设备会推进周期。
+- 配方输入在周期**开始**时扣除，输出在周期**结束**时加入库存与累计产出；不会凭空出现中间态材料。制作配方的工具不被消耗，但在周期开始时每种所需工具各减少 1 耐久。
+- 工具选择确定且保守：先选满足等级的最低 `tier`，同 tier 选当前耐久最低者，再按 ID 字典序；耐久为 0 的工具仍保留但不再可用，本周期已经使用它启动时仍会完成。
+- 同一时刻争用共享原料时，玩家选定的制作任务先于自动设备扣料；设备之间仍按 `machines` 实例顺序贪心。
 - 没有输入的配方（例如水井抽水）在 `enabled` 时自动启动并循环。
 - 多台设备争用同一原料时，按 `machines` 列表（即建造）顺序贪心分配。
 - 库存与累计产出使用饱和加法，上限为 `GameState.MAX_STOCK = 9e15`，长时间挂机不会溢出成负数。
@@ -180,19 +189,23 @@ S1.1 已加入尚未接入玩法的静态骨架：`ToolDef`、`ToolRequirement`�
 ```text
 remaining := elapsed
 while remaining > 0:
+    if 有选中的制作配方 且 craftingProgress == 0:
+        若原料足够且每条工具要求都能找到可用工具：
+            扣除原料与每种工具各 1 点耐久，本周期进入“已启动”
     按实例顺序，为所有 enabled、未 active、有配方且原料足够的设备：
         扣除输入，active := true，progress := 0
 
-    dt := 距离下一次“行动或设备完成”的最短时间（没有可推进对象则退出）
+    dt := 距离下一次“行动、制作或设备完成”的最短时间（没有可推进对象则退出）
     step := min(dt, remaining)
-    推进手工行动与所有 enabled && active 设备的 progress += step
+    推进手工行动、已启动的制作周期与所有 enabled && active 设备的 progress += step
     remaining -= step
     if step < dt: 退出
 
     对恰好在本时刻完成的周期：
         行动：产出入库，行动进度归零并自动开始下一轮
+        制作：产出入库，制作进度归零（下一次 while 顶部再尝试扣下一周期原料/工具）
         设备：产出入库，active := false，progress := 0
-    // 下一轮 while 顶部会尝试为设备扣下一周期的输入
+    // 下一轮 while 顶部会先尝试制作，再为设备扣下一周期的输入
 ```
 
 几个重要细节：
@@ -202,6 +215,7 @@ while remaining > 0:
 3. **设备顺序确定**。同一时刻有多台设备可启动时，按状态中的实例列表顺序分配，重复模拟必然得到同一结果。
 4. **分块等价**。一次性推进 T 毫秒，与任意按毫秒分块累计推进 T 毫秒，最终 `GameState` 与总收益一致。`GameEngineTest#oneLargeAdvanceAndManySmallAdvancesReachTheSameState` 用一次 600 秒与 600 次 1 秒对比锁定这一性质。
 5. **边界处的“下一周期”**。如果推进恰好在周期完成边界结束，新周期会在下一次推进开始时才扣料；如果推进还没结束，则立即继续。这个选择让分块边界不影响结果。
+6. **制作优先级与工具**。制作任务在每轮尝试启动时先于设备扣共享原料；工具按等级/耐久/ID 规则确定性选择，周期开始扣 1 耐久。`CraftingEngineTest` 用一次/分块对比、缺工具/缺料、优先级与耐久耗尽场景锁定这些性质。
 
 该算法按“完成的周期数”工作。当前规模的挂机上限是 8 小时、设备最多 12 台、周期最短 2 秒，一次补齐最多产生数万级事件，足够轻量。若后续开放更多设备或更长离线时长，可在不改变 `GameService` 契约的前提下把循环替换为按资源瓶颈跳转的实现。
 
@@ -363,9 +377,9 @@ return ContentCatalog.from("steam-age/1+electric-age/1",
 
 ### 7.4 存档兼容规则
 
-- 追加内容、追加可选展示字段：保持当前 `schemaVersion = 1` 即可；旧档仅凭既有 ID 继续读取。
+- 追加内容、追加可选展示字段：保持当前 `schemaVersion = 2` 即可；旧档迁移到 v2 后仅凭既有 ID 继续读取。
 - 修改状态结构、条件语义或删除/重命名 ID：提升 `SaveGame.CURRENT_SCHEMA_VERSION`，先实现迁移，再交给 `SaveStateValidator`。
-- 当前版本对不认识的 `schemaVersion` 是“拒绝并隔离坏档”，**尚未实现迁移流水线**；这是后续版本升级前必须补的第一件事。
+- 已实现 v1→v2 迁移：`JsonFileSaveRepository` 按 `schemaVersion` 分流，v1 先读入 `LegacySaveV1`，再由 `SaveMigrations.fromV1` 补默认值；未知版本仍被拒绝并走坏档隔离。下一步 W1.3 将在 v2 基础上提供 v2→v3（世界状态）并链式兼容 v1。
 - `SaveGame.contentVersion` 仅记录写出时的内容版本，读档时以“当前目录 + 状态校验”为准，不要求字符串完全相等。
 
 ## 8. HTTP 接口设计
@@ -376,7 +390,7 @@ return ContentCatalog.from("steam-age/1+electric-age/1",
 
 | 方法 | 路径 | 响应 |
 |---|---|---|
-| GET | `/api/catalog` | `CatalogResponse`：`contentVersion`、`saveSchemaVersion`、`tickMillis`、`offlineCapSeconds`、`offlineReportThresholdSeconds`、`initialAgeId` 以及六类定义列表 |
+| GET | `/api/catalog` | `CatalogResponse`：`contentVersion`、`saveSchemaVersion`、`tickMillis`、`offlineCapSeconds`、`offlineReportThresholdSeconds`、`initialAgeId` 以及十类定义列表（含后端骨架列表，内置目录目前为空数组） |
 | GET | `/api/state` | `StateResponse`：当前状态动态字段 + `serverTimeEpochMillis` + `lastSimulatedAtEpochMillis` + 可选 `offlineReport` |
 
 `StateResponse` 的简化示例：
@@ -386,6 +400,9 @@ return ContentCatalog.from("steam-age/1+electric-age/1",
   "ageId": "bronze",
   "activeActionId": "gather_iron",
   "actionProgressMillis": 3200,
+  "activeCraftingId": null,
+  "craftingProgressMillis": 0,
+  "toolDurability": {},
   "resources": { "wood": 36, "charcoal": 11, "iron_ore": 18 },
   "lifetimeProduced": { "wood": 180, "charcoal": 90, "iron_ore": 18 },
   "machines": [
@@ -410,6 +427,8 @@ return ContentCatalog.from("steam-age/1+electric-age/1",
 | 方法 | 路径 | 请求体 | 成功结果 |
 |---|---|---|---|
 | POST | `/api/commands/select-action` | `{"actionId":"gather_wood"}` | 选中行动；若与当前相同则不重置进度 |
+| POST | `/api/commands/select-crafting` | `{"recipeId":"knap_flint"}` | 选中制作站配方；条件检查通过则进入当前制作任务，切换会重置制作进度 |
+| POST | `/api/commands/stop-crafting` | 无（或 `{}`） | 停止当前制作任务；当前周期已扣投入不退回 |
 | POST | `/api/commands/build` | `{"buildingId":"kiln"}` | 扣料并追加新实例（如 `kiln#1`），默认选中当前最先解锁的可用配方 |
 | POST | `/api/commands/set-recipe` | `{"machineId":"smelter#1","recipeId":"smelt_tin"}` | 换配方；重置实例进度并放弃已扣投入 |
 | POST | `/api/commands/set-enabled` | `{"machineId":"kiln#1","enabled":false}` | 暂停/继续；保留当前周期进度与已扣投入 |
@@ -445,7 +464,7 @@ return ContentCatalog.from("steam-age/1+electric-age/1",
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "contentVersion": "steam-age/1",
   "savedAtEpochMillis": 1797511001796,
   "state": {
@@ -455,7 +474,10 @@ return ContentCatalog.from("steam-age/1+electric-age/1",
     "resources": {},
     "lifetimeProduced": {},
     "machines": [],
-    "claimedMilestones": []
+    "claimedMilestones": [],
+    "activeCraftingId": null,
+    "craftingProgressMillis": 0,
+    "toolDurability": {}
   }
 }
 ```
@@ -476,8 +498,8 @@ return ContentCatalog.from("steam-age/1+electric-age/1",
 
 ### 9.3 读档与坏档隔离
 
-1. `SaveGame.schemaVersion` 必须等于 `CURRENT_SCHEMA_VERSION`。
-2. `SaveStateValidator.validate(state, catalog)` 交叉检查：未知时代/资源/行动/设备/配方/里程碑；库存越界；库存大于累计产出；行动未解锁、进度不小于周期；设备数量超上限；配方属于别的设备或尚未解锁；未运行却有进度；运行中却没有配方；已领取的推进到后面的时代但当前时代更早。
+1. `JsonFileSaveRepository.load()` 读取 `schemaVersion`：1 走 `LegacySaveV1 → SaveMigrations.fromV1`（补 `null / 0 / 空 map`），2 读当前 `SaveGame`，其他版本抛 `SaveLoadException`；返回前统一迁移到当前版本。
+2. `SaveStateValidator.validate(state, catalog)` 交叉检查：未知时代/资源/行动/设备/配方/里程碑/工具/制作配方；库存越界；库存大于累计产出；行动未解锁、进度不小于周期；当前制作配方的时代/制作站建筑/进度；工具耐久范围；设备数量超上限；配方属于别的设备或尚未解锁；未运行却有进度；运行中却没有配方；已领取的推进到后面的时代但当前时代更早。
 3. JSON 解析失败或校验失败时，`GameService` 记录错误并调用 `quarantineCorruptSave()`，把原文件改名为 `save.corrupt-<epochMillis>.json`，保留 `.bak`，然后才开始新游戏；新档随后另存为正常的 `save.json`。
 4. 若隔离文件本身失败，异常向上抛出，应用启动失败而不是覆盖原档。
 
@@ -514,10 +536,11 @@ return ContentCatalog.from("steam-age/1+electric-age/1",
 ### 10.3 页面
 
 1. **采集行动**：展示全部行动的图标、说明、单次产出、周期与锁定状态；当前行动高亮并显示实时进度；新游戏展示三步起步指引。
-2. **工坊产线**：当前已解锁设备按内容目录顺序显示；尚未解锁的设备收在可展开的“后续时代”折叠区，避免首屏被未来内容淹没。设备卡展示拥有数量、成本进度、建造按钮，以及每台实例的配方选择、状态、流程、进度条和暂停/继续。
-3. **时代里程碑**：以纵向时间线展示所有时代及解锁内容；只列出当前可见（已解锁/已领取）的里程碑，显示条件进度、推进目标和领取按钮。
-4. **右栏**：「此刻」显示当前手工行动、实时进度和设备摘要；「材料库」显示全部资源的图标、名称与库存（悬停提示累计产出）；「下一站/终章目标」显示下一时代或当前终章里程碑的条件进度。
-5. **弹窗**：离线报告、玩法说明、切换手工行动/配方确认。离线弹窗在确认前不会自动消失；玩法/确认弹窗支持 `Esc` 与点击遮罩关闭，离线弹窗必须点确认。
+2. **手工制作**（仅当目录包含制作配方时显示）：按制作站分组展示配方、输入/输出/周期和工具要求（如“燧石锤 或更高”），已有可用工具的要求以绿色标出；顶部显示当前制作任务与实时进度，支持开始、切换确认、停止确认。内置目录暂无制作配方，因此该页当前不显示。
+3. **工坊产线**：当前已解锁设备按内容目录顺序显示；尚未解锁的设备收在可展开的“后续时代”折叠区，避免首屏被未来内容淹没。设备卡展示拥有数量、成本进度、建造按钮，以及每台实例的配方选择、状态、流程、进度条和暂停/继续。
+4. **时代里程碑**：以纵向时间线展示所有时代及解锁内容；只列出当前可见（已解锁/已领取）的里程碑，显示条件进度、推进目标和领取按钮。
+5. **右栏**：「此刻」显示当前手工行动、实时进度和设备摘要；「材料库」显示全部资源的图标、名称与库存（悬停提示累计产出）；「下一站/终章目标」显示下一时代或当前终章里程碑的条件进度。
+6. **弹窗**：离线报告、玩法说明、切换手工行动/制作配方/设备配方、停止制作确认。离线弹窗在确认前不会自动消失；玩法/确认弹窗支持 `Esc` 与点击遮罩关闭，离线弹窗必须点确认。
 
 ### 10.4 emoji 图标策略
 
@@ -547,15 +570,18 @@ return ContentCatalog.from("steam-age/1+electric-age/1",
 
 ### 12.1 自动化测试（随 `mvn test` 运行）
 
-共 **21** 个 JUnit 5 测试：
+共 **35** 个 JUnit 5 测试：
 
 | 测试类 | 数量 | 覆盖内容 |
 |---|---:|---|
 | `ContentCatalogTest` | 3 | 内置内容包时代/数量完整性；无效引用一次性汇总报错；重复 ID 拒绝 |
+| `ContentModelSkeletonTest` | 3 | 工具/制作站/制作配方/蓝图定义通过目录校验；内置目录对应列表为空；无效骨架定义汇总报错 |
 | `FutureAgeExtensionTest` | 1 | 不改引擎追加新内容包：新年龄、新设备/配方/资源、里程碑推进和产出 |
+| `CraftingEngineTest` | 8 | 制作任务循环与多输出；工具等级/耐久/ID 选择与损坏；缺料/缺工具不扣料；制作站解锁；切换/停止；制作优先于设备；含制作的分块等价；制作状态/工具校验 |
 | `GameEngineTest` | 10 | 新档初始态；采集挂机与切换；设备扣料/待机；暂停保留与恢复；换配方重置；成本/上限/解锁校验；600 秒一次推进 vs 600 次分块完全一致；青铜与蒸汽里程碑；库存饱和 |
-| `GameApiTest` | 1 | Spring 上下文启动；目录包含条件类型；状态/命令 JSON 契约；材料不足、锁定、缺字段、未知对象的 HTTP 状态码与错误码；首页 HTML 可达 |
-| `GameServiceTest` | 6 | 选择行动持久化与重载；10 分钟 / 10 小时离线报告与 8 小时封顶；20 小时停机后的重启结算；自动存档不推进时间；空转新档不弹空离线报告；坏档 JSON 隔离 |
+| `GameApiTest` | 1 | Spring 上下文启动；目录包含条件类型与新数组；schema 2、状态新字段与新命令；材料不足、锁定、缺字段、未知对象的 HTTP 状态码与错误码；首页 HTML 可达 |
+| `GameServiceTest` | 7 | 选择行动持久化与重载；10 分钟 / 10 小时离线报告与 8 小时封顶；20 小时停机后的重启结算；自动存档不推进时间；空转新档不弹空离线报告；启动时迁移 v1 存档；坏档 JSON 隔离 |
+| `SaveMigrationTest` | 2 | v1 旧信封迁移为当前 schema 并补齐制作/工具空字段、v2 roundtrip；不支持的 schema 版本被拒绝 |
 
 测试全部通过，构建命令：`mvn test`（`mvn clean package` 会同时重新运行它们并产出可执行 jar）。
 
@@ -565,6 +591,7 @@ return ContentCatalog.from("steam-age/1+electric-age/1",
 
 - 1440×900：初始行动页、选中伐木后库存/进度更新、工坊折叠区、玩法说明、时代页、配方切换确认弹窗、取消后表单回到原配方且服务端未改变、暂停/继续水井、领取终章里程碑、离线报告（9 小时 → 8 小时 + 1 小时跳过提示）、确认后弹窗关闭。
 - 1024×768：确认视觉切换到“左侧导航 + 主区 + 下方两列右栏”的较窄桌面布局；行动页、工坊页与时代页均可正常操作且无横向溢出。
+- S1.2：内置目录下导航仍为三项，直接访问 `#crafting` 回退到采集页；用仅存在于临时浏览器路由中的含制作配方目录验证“手工制作”页的工具要求/已有工具高亮、开始、切换确认、停止确认、进度更新与数字键切页；真实内置内容与存档不受 fixture 影响。
 - 手机/平板视口（例如 390×844）不在支持范围，不作为验收项。
 - 检查期间浏览器控制台无错误（`0` 个 `pageerror` / `console.error`）。
 
@@ -576,9 +603,9 @@ return ContentCatalog.from("steam-age/1+electric-age/1",
 
 1. **只有共享库存**。设备没有独立输入/输出仓，也不能指定“先把原料给哪台”；争用按实例顺序贪心。这简化了物流，却限制了真实工厂的分流策略，下一阶段最值得升级。
 2. **蒸汽只是普通物品**。没有压力、管网、温度或流体守恒的空间维度；锅炉和锻锤通过同一库存竞争。这足以验证蒸汽时代的资源链，但不等同于 GTNH 的完整蒸汽机械体系。
-3. **手工行动无技能、工具、随机性**。行动只是固定周期拿到固定产出。若要做“梅尔沃式技能等级”，需要新增状态与存档迁移。
+3. **手工行动无技能/工具/随机性，石器内容尚未接入**。行动仍是固定周期固定产出；制作任务、工具条件和耐久字段已经可用，但内置内容包尚无正式制作配方与工具来源。若要做“梅尔沃式技能等级”或完整工具链，需要后续内容与 S1.3 的耐久/修理规则。
 4. **单存档且无导入导出**。玩家想保留多个世界只能手工复制文件。写盘失败时的错误提示清楚，但没有自动重试队列。
-5. **没有存档迁移流水线**。`schemaVersion` 不匹配时当前策略是隔离并要求人工处理；正式扩展状态字段前必须补迁移。
+5. **存档迁移只覆盖 v1→v2**。未知版本仍隔离；后续每次 schema 升级（例如 W1.3 的 v3）都必须新增显式迁移、链式升级与回归测试，不能只改版本号。
 6. **数值是原型**。周期和成本用于验证“多层套娃有没有形成决策”，没有经过长时间统计调优；某一配方或设备可能偏强/偏慢。
 7. **单机本地假设**。无鉴权、无公网加固；只适合 `127.0.0.1` 的个人使用。
 8. **emoji 依赖系统字体**。不同操作系统的 emoji 外观有差异；正式美术阶段应替换为 SVG 或图标字体。

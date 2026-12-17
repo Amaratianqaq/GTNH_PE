@@ -2,8 +2,13 @@ const appRoot = document.getElementById('app');
 const modalRoot = document.getElementById('modal-root');
 const toastEl = document.getElementById('toast');
 
-const TABS = ['actions', 'workshop', 'ages'];
-const TAB_NAMES = { actions: '采集行动', workshop: '工坊产线', ages: '时代里程碑' };
+const TABS = ['actions', 'crafting', 'workshop', 'ages'];
+const NAV_ITEMS = [
+    { tab: 'actions', icon: '🪓', label: '采集行动', note: '手工获取原料' },
+    { tab: 'crafting', icon: '🧰', label: '手工制作', note: '制作站与工具' },
+    { tab: 'workshop', icon: '🏭', label: '工坊产线', note: '建造与配方' },
+    { tab: 'ages', icon: '🚩', label: '时代里程碑', note: '推进工业篇章' },
+];
 const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 const app = {
@@ -150,13 +155,27 @@ async function requestJson(url, options = {}) {
 }
 
 function makeMaps(catalog) {
-    const byId = (items) => new Map(items.map((item) => [item.id, item]));
+    const byId = (items) => new Map((items ?? []).map((item) => [item.id, item]));
     const recipesByBuilding = new Map();
-    for (const recipe of catalog.recipes) {
+    for (const recipe of catalog.recipes ?? []) {
         if (!recipesByBuilding.has(recipe.buildingId)) {
             recipesByBuilding.set(recipe.buildingId, []);
         }
         recipesByBuilding.get(recipe.buildingId).push(recipe);
+    }
+    const craftingRecipesByStation = new Map();
+    for (const recipe of catalog.craftingRecipes ?? []) {
+        if (!craftingRecipesByStation.has(recipe.stationId)) {
+            craftingRecipesByStation.set(recipe.stationId, []);
+        }
+        craftingRecipesByStation.get(recipe.stationId).push(recipe);
+    }
+    const toolsByFamily = new Map();
+    for (const tool of catalog.tools ?? []) {
+        if (!toolsByFamily.has(tool.family)) {
+            toolsByFamily.set(tool.family, []);
+        }
+        toolsByFamily.get(tool.family).push(tool);
     }
     return {
         ages: byId(catalog.ages),
@@ -165,8 +184,25 @@ function makeMaps(catalog) {
         buildings: byId(catalog.buildings),
         recipes: byId(catalog.recipes),
         milestones: byId(catalog.milestones),
+        tools: byId(catalog.tools),
+        craftingStations: byId(catalog.craftingStations),
+        craftingRecipes: byId(catalog.craftingRecipes),
         recipesByBuilding,
+        craftingRecipesByStation,
+        toolsByFamily,
     };
+}
+
+function hasCraftingContent() {
+    return (app.catalog?.craftingRecipes?.length ?? 0) > 0;
+}
+
+function tabIsAvailable(tab) {
+    return TABS.includes(tab) && (tab !== 'crafting' || hasCraftingContent());
+}
+
+function visibleTabs() {
+    return TABS.filter(tabIsAvailable);
 }
 
 function applyState(nextState) {
@@ -201,7 +237,7 @@ async function boot() {
         app.maps = makeMaps(catalog);
         applyState(state);
         const requestedTab = window.location.hash.replace(/^#/, '');
-        app.tab = TABS.includes(requestedTab) ? requestedTab : 'actions';
+        app.tab = tabIsAvailable(requestedTab) ? requestedTab : 'actions';
         buildShell();
         setConnection(true);
         renderAll();
@@ -301,6 +337,12 @@ function showToast(message, kind = 'info') {
 
 function buildShell() {
     const cap = fmtDuration(app.catalog.offlineCapSeconds * 1000);
+    const navHtml = NAV_ITEMS.filter((item) => tabIsAvailable(item.tab)).map((item, index) => `
+        <button type="button" class="nav-item" data-tab="${item.tab}" data-nav="${item.tab}">
+            <span class="nav-icon" aria-hidden="true">${item.icon}</span>
+            <span class="nav-copy"><span>${esc(item.label)}</span><small>${esc(item.note)}</small></span>
+            <kbd>${index + 1}</kbd>
+        </button>`).join('');
     appRoot.innerHTML = `
         <div class="app-shell">
             <aside class="sidebar" aria-label="游戏导航">
@@ -313,21 +355,7 @@ function buildShell() {
                 </div>
                 <button class="age-card" type="button" data-tab="ages" id="sidebar-age" aria-label="查看当前时代与下一个时代"></button>
                 <nav class="main-nav" aria-label="主导航">
-                    <button type="button" class="nav-item" data-tab="actions" data-nav="actions">
-                        <span class="nav-icon" aria-hidden="true">🪓</span>
-                        <span class="nav-copy"><span>采集行动</span><small>手工获取原料</small></span>
-                        <kbd>1</kbd>
-                    </button>
-                    <button type="button" class="nav-item" data-tab="workshop" data-nav="workshop">
-                        <span class="nav-icon" aria-hidden="true">🏭</span>
-                        <span class="nav-copy"><span>工坊产线</span><small>建造与配方</small></span>
-                        <kbd>2</kbd>
-                    </button>
-                    <button type="button" class="nav-item" data-tab="ages" data-nav="ages">
-                        <span class="nav-icon" aria-hidden="true">🚩</span>
-                        <span class="nav-copy"><span>时代里程碑</span><small>推进工业篇章</small></span>
-                        <kbd>3</kbd>
-                    </button>
+                    ${navHtml}
                 </nav>
                 <div class="sidebar-spacer"></div>
                 <div class="idle-note">
@@ -729,6 +757,159 @@ function machineRowHtml(machine, index, building) {
     </div>`;
 }
 
+// ---------------------------------------------------------------------------
+// 手工制作（仅在内容包提供制作配方时显示）
+// ---------------------------------------------------------------------------
+
+function craftingStationAvailable(station) {
+    if (!station || !isUnlocked(station.requiredAge)) {
+        return false;
+    }
+    return !station.requiredBuildingId || countBuildings(station.requiredBuildingId) > 0;
+}
+
+function craftingStationUnavailableReason(station) {
+    if (!station) {
+        return '制作站不存在';
+    }
+    if (!isUnlocked(station.requiredAge)) {
+        return `进入「${ageOf(station.requiredAge).name}」后解锁`;
+    }
+    if (station.requiredBuildingId && countBuildings(station.requiredBuildingId) === 0) {
+        const building = app.maps.buildings.get(station.requiredBuildingId);
+        return `需先建成「${building?.name || station.requiredBuildingId}」`;
+    }
+    return '';
+}
+
+function craftingRecipeAvailable(recipe) {
+    return isUnlocked(recipe.requiredAge)
+        && craftingStationAvailable(app.maps.craftingStations.get(recipe.stationId));
+}
+
+function toolRequirementChips(recipe) {
+    const requirements = recipe.toolRequirements || [];
+    if (requirements.length === 0) {
+        return '<span class="tool-chip tool-none">无需工具</span>';
+    }
+    return requirements.map((requirement) => {
+        const candidates = (app.maps.toolsByFamily.get(requirement.family) || [])
+            .filter((tool) => tool.tier >= requirement.minTier)
+            .sort((left, right) => left.tier - right.tier || left.id.localeCompare(right.id));
+        const example = candidates[0];
+        const higherTierAvailable = example && candidates.some((tool) => tool.tier > example.tier);
+        const owned = candidates.some((tool) => Number(app.state.toolDurability?.[tool.id] || 0) > 0);
+        const label = example
+            ? `${example.name}${higherTierAvailable ? ' 或更高' : ''}`
+            : `${requirement.family} ≥ ${requirement.minTier} 级`;
+        return `<span class="tool-chip ${owned ? 'is-have' : ''}" title="需要 ${esc(requirement.family)} 等级 ${requirement.minTier} 或更高${owned ? '；已有可用工具' : ''}">
+            <span aria-hidden="true">${example?.icon || '🔧'}</span>${esc(label)}
+        </span>`;
+    }).join('');
+}
+
+function craftingView() {
+    const recipes = app.catalog.craftingRecipes ?? [];
+    const stations = app.catalog.craftingStations ?? [];
+    const unlockedCount = recipes.filter(craftingRecipeAvailable).length;
+    const active = app.state.activeCraftingId ? app.maps.craftingRecipes.get(app.state.activeCraftingId) : null;
+    const activeStation = active ? app.maps.craftingStations.get(active.stationId) : null;
+    const groups = stations
+        .map((station) => ({ station, recipes: app.maps.craftingRecipesByStation.get(station.id) || [] }))
+        .filter((group) => group.recipes.length > 0);
+    const jobHtml = active
+        ? craftingJobHtml(active, activeStation)
+        : `<div class="hint-strip">
+            <span class="hint-mark">制作</span>
+            <p>选择一个配方后会持续循环。原料与工具耐久在周期开始时扣除；工具不会被配方消耗，损坏的工具不能参与制作。</p>
+        </div>`;
+    return viewHead('制作站与工具', '手工制作',
+        '手工制作与采集、设备产线并行推进。同一时间只进行一个制作任务，切换配方会清零当前周期。',
+        '可执行配方', String(unlockedCount), ` / ${recipes.length}`)
+        + jobHtml
+        + groups.map((group) => craftingStationHtml(group.station, group.recipes)).join('')
+        + `<div class="tip-strip">
+            <span class="tip-mark">提示</span>
+            <p>制作任务优先于自动设备消耗共享原料；缺原料或缺可用工具时只会待机，不会扣除任何东西。工具损坏后可用修理配方恢复。</p>
+        </div>`;
+}
+
+function craftingJobHtml(recipe, station) {
+    const progress = Number(app.state.craftingProgressMillis || 0);
+    const started = progress > 0;
+    const pct = progressPct(recipe.durationMillis, progress);
+    const outputIcon = app.maps.resources.get(Object.keys(recipe.outputs || {})[0])?.icon || '🧰';
+    return `<section class="craft-active-card">
+        <div class="rail-head">
+            <span class="eyebrow">当前制作</span>
+            <span class="live-chip"><i></i>自动循环</span>
+        </div>
+        <div class="craft-active-main">
+            <div class="emoji-tile" aria-hidden="true">${outputIcon}</div>
+            <div class="craft-active-copy">
+                <h3>${esc(recipe.name)}</h3>
+                <p>${esc(station?.name || recipe.stationId)} · ${esc(fmtDuration(recipe.durationMillis))} / 次</p>
+            </div>
+            <button class="btn btn-small btn-quiet" type="button" data-action="stop-crafting">停止制作</button>
+        </div>
+        <div class="meter" aria-label="制作周期进度">
+            <span class="meter-fill" data-progress-kind="craft" style="width:${pct.toFixed(2)}%"></span>
+        </div>
+        <div class="meter-caption">
+            <span>${started ? '正在制作' : '等待原料与工具'}</span>
+            <span data-remaining-kind="craft">${started ? esc(remainingText(recipe.durationMillis, progress)) : '待启动'}</span>
+        </div>
+        <div class="craft-tools-row"><span>工具要求</span>${toolRequirementChips(recipe)}</div>
+    </section>`;
+}
+
+function craftingStationHtml(station, recipes) {
+    const available = craftingStationAvailable(station);
+    const reason = craftingStationUnavailableReason(station);
+    return `<section class="craft-station ${available ? '' : 'is-locked'}">
+        <div class="craft-station-head">
+            <div class="emoji-tile" aria-hidden="true">${station.icon}</div>
+            <div class="craft-station-copy">
+                <div class="title-line">
+                    <h3>${esc(station.name)}</h3>
+                    ${available ? '' : '<span class="tag">未开放</span>'}
+                </div>
+                <p>${esc(station.description)}${reason ? ` · ${esc(reason)}` : ''}</p>
+            </div>
+        </div>
+        <div class="craft-grid">${recipes.map((recipe) => craftCardHtml(recipe, station)).join('')}</div>
+    </section>`;
+}
+
+function craftCardHtml(recipe, station) {
+    const unlocked = isUnlocked(recipe.requiredAge);
+    const available = unlocked && craftingStationAvailable(station);
+    const active = app.state.activeCraftingId === recipe.id;
+    const firstOutput = Object.keys(recipe.outputs || {})[0];
+    const outputIcon = app.maps.resources.get(firstOutput)?.icon || '🧰';
+    let footer;
+    if (active) {
+        footer = '<div class="craft-current-note"><span class="tag tag-live"><i></i>正在制作</span><span>进度见上方当前制作</span></div>';
+    } else if (available) {
+        footer = `<button class="btn btn-primary btn-block" type="button" data-action="select-crafting" data-id="${esc(recipe.id)}">开始制作</button>`;
+    } else {
+        const reason = !unlocked ? `进入「${ageOf(recipe.requiredAge).name}」后解锁` : craftingStationUnavailableReason(station);
+        footer = `<div class="locked-note"><span>${unlocked ? '需制作站' : '未解锁'}</span>${esc(reason)}</div>`;
+    }
+    return `<article class="craft-card ${active ? 'is-active' : ''} ${available ? '' : 'is-locked'}">
+        <div class="craft-card-head">
+            <div class="emoji-tile" aria-hidden="true">${outputIcon}</div>
+            <div class="craft-card-copy">
+                <div class="title-line"><h3>${esc(recipe.name)}</h3></div>
+                <p>${esc(recipe.description)}</p>
+            </div>
+        </div>
+        ${recipeFlow(recipe)}
+        <div class="craft-tools-row"><span>工具要求</span>${toolRequirementChips(recipe)}</div>
+        <div class="card-footer">${footer}</div>
+    </article>`;
+}
+
 function agesView() {
     const shownMilestones = app.catalog.milestones.filter((milestone) =>
         isUnlocked(milestone.requiredAge) || app.state.claimedMilestones.includes(milestone.id));
@@ -983,6 +1164,8 @@ function renderMain() {
     }
     if (app.tab === 'workshop') {
         main.innerHTML = workshopView();
+    } else if (app.tab === 'crafting' && hasCraftingContent()) {
+        main.innerHTML = craftingView();
     } else if (app.tab === 'ages') {
         main.innerHTML = agesView();
     } else {
@@ -1036,6 +1219,10 @@ function updateProgressBars() {
     const action = state.activeActionId ? app.maps.actions.get(state.activeActionId) : null;
     const actionProgress = action ? state.actionProgressMillis + elapsed : 0;
     const actionPct = action ? progressPct(action.durationMillis, actionProgress) : 0;
+    const crafting = state.activeCraftingId ? app.maps.craftingRecipes.get(state.activeCraftingId) : null;
+    const craftingStarted = Boolean(crafting && Number(state.craftingProgressMillis || 0) > 0);
+    const craftingProgress = craftingStarted ? state.craftingProgressMillis + elapsed : 0;
+    const craftingPct = craftingStarted ? progressPct(crafting.durationMillis, craftingProgress) : 0;
     const machinePct = new Map();
     const machineRemaining = new Map();
     for (const machine of state.machines) {
@@ -1058,6 +1245,15 @@ function updateProgressBars() {
             el.textContent = remainingText(action.durationMillis, actionProgress);
         }
     }
+    for (const el of document.querySelectorAll('[data-progress-kind="craft"]')) {
+        el.style.width = `${craftingPct.toFixed(2)}%`;
+    }
+    for (const el of document.querySelectorAll('[data-remaining-kind="craft"]')) {
+        if (crafting) {
+            el.textContent = craftingStarted
+                ? remainingText(crafting.durationMillis, craftingProgress) : '待启动';
+        }
+    }
     for (const el of document.querySelectorAll('[data-progress-kind="machine"]')) {
         const pct = machinePct.get(el.dataset.machineId);
         if (pct !== undefined) {
@@ -1073,7 +1269,7 @@ function updateProgressBars() {
 }
 
 function setTab(tab) {
-    if (!TABS.includes(tab) || app.tab === tab) {
+    if (!tabIsAvailable(tab) || app.tab === tab) {
         return;
     }
     app.tab = tab;
@@ -1141,7 +1337,7 @@ function helpModalHtml() {
                 <article><span class="help-number">03</span><h3>领取里程碑，进入下一时代</h3><p>时代里程碑列出明确的时代推进条件。达成后手动领取，立即解锁新行动、设备和配方。当前内容包从荒野手作推进到蒸汽时代，再到蒸汽核心。</p></article>
                 <article><span class="help-number">04</span><h3>关掉页面也会继续</h3><p>进度按本地服务的最后一次同步向前结算，离线效率 100%，最多计入 ${esc(cap)}。超过上限的时长会跳过，并在回来时明确告诉你。</p></article>
             </div>
-            <p class="modal-footnote">快捷操作：按 1 / 2 / 3 切换页面；每次成功操作后自动存档。原始设计借鉴放置类型与长流程工业游戏的节奏，不使用它们的素材或文本。</p>
+            <p class="modal-footnote">快捷操作：按左侧导航的数字键切换页面；每次成功操作后自动存档。原始设计借鉴放置类型与长流程工业游戏的节奏，不使用它们的素材或文本。</p>
             <div class="modal-actions"><button class="btn btn-primary" type="button" data-action="close-modal" data-autofocus>知道了</button></div>
         </section>
     </div>`;
@@ -1277,6 +1473,30 @@ async function handleClick(event) {
         } else {
             await sendCommand('/api/commands/select-action', { actionId });
         }
+    } else if (action === 'select-crafting') {
+        const recipeId = el.dataset.id;
+        const current = app.state.activeCraftingId;
+        if (current && current !== recipeId && app.state.craftingProgressMillis > 0) {
+            const oldRecipe = app.maps.craftingRecipes.get(current);
+            openConfirm('切换制作配方？',
+                `「${oldRecipe?.name || '当前制作'}」本周期已扣除的原料与工具耐久不会退回；切换后新配方会从零开始。`,
+                '切换制作',
+                () => sendCommand('/api/commands/select-crafting', { recipeId }));
+        } else {
+            await sendCommand('/api/commands/select-crafting', { recipeId });
+        }
+    } else if (action === 'stop-crafting') {
+        if (!app.state.activeCraftingId) {
+            return;
+        }
+        if (app.state.craftingProgressMillis > 0) {
+            openConfirm('停止当前制作？',
+                '本周期已经扣除的原料与工具耐久不会退回。',
+                '停止制作',
+                () => sendCommand('/api/commands/stop-crafting', {}));
+        } else {
+            await sendCommand('/api/commands/stop-crafting', {});
+        }
     } else if (action === 'build') {
         await sendCommand('/api/commands/build', { buildingId: el.dataset.id });
     } else if (action === 'toggle-machine') {
@@ -1326,9 +1546,12 @@ function handleKeydown(event) {
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
         return;
     }
-    const mapping = { '1': 'actions', '2': 'workshop', '3': 'ages' };
-    if (mapping[event.key]) {
-        setTab(mapping[event.key]);
+    if (/^[1-9]$/.test(event.key)) {
+        const tabs = visibleTabs();
+        const index = Number(event.key) - 1;
+        if (index < tabs.length) {
+            setTab(tabs[index]);
+        }
     }
 }
 
@@ -1343,7 +1566,7 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('hashchange', () => {
     const tab = window.location.hash.replace(/^#/, '');
-    if (TABS.includes(tab) && tab !== app.tab) {
+    if (tabIsAvailable(tab) && tab !== app.tab) {
         app.tab = tab;
         renderSidebar();
         renderMain();

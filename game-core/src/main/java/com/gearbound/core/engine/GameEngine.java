@@ -2,10 +2,14 @@ package com.gearbound.core.engine;
 
 import com.gearbound.core.content.BuildingDef;
 import com.gearbound.core.content.ContentCatalog;
+import com.gearbound.core.content.CraftingRecipeDef;
+import com.gearbound.core.content.CraftingStationDef;
 import com.gearbound.core.content.GatherActionDef;
 import com.gearbound.core.content.MilestoneDef;
 import com.gearbound.core.content.RecipeDef;
 import com.gearbound.core.content.Requirement;
+import com.gearbound.core.content.ToolDef;
+import com.gearbound.core.content.ToolRequirement;
 import com.gearbound.core.model.GameState;
 import com.gearbound.core.model.MachineState;
 
@@ -28,6 +32,9 @@ public final class GameEngine {
     private final ContentCatalog catalog;
     private final Map<String, GatherActionDef> actionsById;
     private final Map<String, RecipeDef> recipesById;
+    private final Map<String, CraftingRecipeDef> craftingRecipesById;
+    private final Map<String, CraftingStationDef> craftingStationsById;
+    private final Map<String, ToolDef> toolsById;
 
     public GameEngine(ContentCatalog catalog) {
         this.catalog = Objects.requireNonNull(catalog, "catalog");
@@ -35,6 +42,12 @@ public final class GameEngine {
         catalog.actions().forEach(action -> actionsById.put(action.id(), action));
         this.recipesById = new LinkedHashMap<>();
         catalog.recipes().forEach(recipe -> recipesById.put(recipe.id(), recipe));
+        this.craftingRecipesById = new LinkedHashMap<>();
+        catalog.craftingRecipes().forEach(recipe -> craftingRecipesById.put(recipe.id(), recipe));
+        this.craftingStationsById = new LinkedHashMap<>();
+        catalog.craftingStations().forEach(station -> craftingStationsById.put(station.id(), station));
+        this.toolsById = new LinkedHashMap<>();
+        catalog.tools().forEach(tool -> toolsById.put(tool.id(), tool));
     }
 
     public GameState newState() {
@@ -48,7 +61,31 @@ public final class GameEngine {
             return state;
         }
         return new GameState(state.ageId(), actionId, 0, state.resources(), state.lifetimeProduced(),
-                state.machines(), state.claimedMilestones());
+                state.machines(), state.claimedMilestones(), state.activeCraftingId(),
+                state.craftingProgressMillis(), state.toolDurability());
+    }
+
+    /**
+     * 选择一个制作站配方作为当前唯一制作任务。若更换配方，当前周期已扣除的投入不会退回。
+     */
+    public GameState selectCrafting(GameState state, String recipeId) {
+        CraftingRecipeDef recipe = requireCraftingRecipe(recipeId);
+        requireUnlocked(recipe.requiredAge(), state.ageId(), "制作配方「" + recipe.name() + "」");
+        requireCraftingStationAvailable(state, recipe);
+        if (Objects.equals(state.activeCraftingId(), recipeId)) {
+            return state;
+        }
+        return withCrafting(state, recipeId, 0);
+    }
+
+    /**
+     * 停止当前制作任务。若该周期已经扣除原料或工具耐久，它们不会退回。
+     */
+    public GameState stopCrafting(GameState state) {
+        if (state.activeCraftingId() == null) {
+            return state;
+        }
+        return withCrafting(state, null, 0);
     }
 
     public GameState build(GameState state, String buildingId) {
@@ -70,7 +107,8 @@ public final class GameEngine {
         String recipeId = availableRecipes(state, buildingId).stream().findFirst().map(RecipeDef::id).orElse(null);
         machines.add(new MachineState(nextInstanceId(state, buildingId), buildingId, recipeId, true, false, 0));
         return new GameState(state.ageId(), state.activeActionId(), state.actionProgressMillis(),
-                resources, state.lifetimeProduced(), machines, state.claimedMilestones());
+                resources, state.lifetimeProduced(), machines, state.claimedMilestones(),
+                state.activeCraftingId(), state.craftingProgressMillis(), state.toolDurability());
     }
 
     public GameState setMachineRecipe(GameState state, String machineId, String recipeId) {
@@ -125,11 +163,13 @@ public final class GameEngine {
             nextAge = milestone.advancesToAge();
         }
         return new GameState(nextAge, state.activeActionId(), state.actionProgressMillis(),
-                state.resources(), state.lifetimeProduced(), state.machines(), claimed);
+                state.resources(), state.lifetimeProduced(), state.machines(), claimed,
+                state.activeCraftingId(), state.craftingProgressMillis(), state.toolDurability());
     }
 
     /**
      * 推进模拟时间。相同初始状态下，一次推进 T 毫秒与任意分块累计推进 T 毫秒结果一致。
+     * 玩家选定的制作任务优先于自动设备消耗同一份共享原料。
      */
     public AdvanceOutcome advance(GameState state, long elapsedMillis) {
         Objects.requireNonNull(state, "state");
@@ -144,10 +184,26 @@ public final class GameEngine {
         if (state.activeActionId() != null && action == null) {
             throw new IllegalStateException("状态引用了未知行动：" + state.activeActionId());
         }
+        CraftingRecipeDef crafting = state.activeCraftingId() == null
+                ? null : craftingRecipesById.get(state.activeCraftingId());
+        if (state.activeCraftingId() != null && crafting == null) {
+            throw new IllegalStateException("状态引用了未知制作配方：" + state.activeCraftingId());
+        }
+        long craftingProgress = state.craftingProgressMillis();
+        if (crafting != null) {
+            if (craftingProgress >= crafting.durationMillis()) {
+                throw new IllegalStateException("制作进度不小于当前周期：" + crafting.id());
+            }
+            CraftingStationDef station = requireCraftingStation(crafting.stationId());
+            if (!isCraftingStationAvailable(state, station)) {
+                throw new IllegalStateException("当前制作配方所需的制作站不可用：" + station.id());
+            }
+        }
 
         Map<String, Long> stock = new LinkedHashMap<>(state.resources());
         Map<String, Long> lifetime = new LinkedHashMap<>(state.lifetimeProduced());
         Map<String, Long> gained = new LinkedHashMap<>();
+        Map<String, Long> tools = new LinkedHashMap<>(state.toolDurability());
         List<MachineWork> machines = new ArrayList<>(state.machines().size());
         for (MachineState machine : state.machines()) {
             machines.add(new MachineWork(machine, recipesById));
@@ -157,12 +213,23 @@ public final class GameEngine {
         long remaining = elapsedMillis;
 
         while (remaining > 0) {
+            boolean craftingCycleActive = craftingProgress > 0;
+            if (crafting != null && craftingProgress == 0) {
+                craftingCycleActive = startCraftingIfPossible(crafting, stock, tools);
+            }
             startEligibleMachines(machines, stock);
             long untilNext = Long.MAX_VALUE;
             if (action != null) {
                 long left = action.durationMillis() - actionProgress;
                 if (left <= 0) {
                     throw new IllegalStateException("行动进度超过当前周期：" + action.id());
+                }
+                untilNext = Math.min(untilNext, left);
+            }
+            if (crafting != null && craftingCycleActive) {
+                long left = crafting.durationMillis() - craftingProgress;
+                if (left <= 0) {
+                    throw new IllegalStateException("制作进度超过当前周期：" + crafting.id());
                 }
                 untilNext = Math.min(untilNext, left);
             }
@@ -183,6 +250,9 @@ public final class GameEngine {
             if (action != null) {
                 actionProgress += delta;
             }
+            if (crafting != null && craftingCycleActive) {
+                craftingProgress += delta;
+            }
             for (MachineWork machine : machines) {
                 if (machine.enabled && machine.active) {
                     machine.progress += delta;
@@ -197,6 +267,10 @@ public final class GameEngine {
                 produce(action.outputs(), stock, lifetime, gained);
                 actionProgress = 0;
             }
+            if (crafting != null && craftingProgress == crafting.durationMillis()) {
+                produce(crafting.outputs(), stock, lifetime, gained);
+                craftingProgress = 0;
+            }
             for (MachineWork machine : machines) {
                 if (machine.enabled && machine.active && machine.progress == machine.duration) {
                     produce(machine.recipe.outputs(), stock, lifetime, gained);
@@ -208,7 +282,8 @@ public final class GameEngine {
 
         List<MachineState> machineStates = machines.stream().map(MachineWork::toState).toList();
         GameState nextState = new GameState(state.ageId(), state.activeActionId(), actionProgress,
-                stock, lifetime, machineStates, state.claimedMilestones());
+                stock, lifetime, machineStates, state.claimedMilestones(),
+                state.activeCraftingId(), craftingProgress, tools);
         return new AdvanceOutcome(nextState, gained);
     }
 
@@ -218,6 +293,12 @@ public final class GameEngine {
 
     public List<RecipeDef> availableRecipes(GameState state, String buildingId) {
         return catalog.recipesForBuilding(buildingId).stream()
+                .filter(recipe -> catalog.isUnlocked(recipe.requiredAge(), state.ageId()))
+                .toList();
+    }
+
+    public List<CraftingRecipeDef> availableCraftingRecipes(GameState state, String stationId) {
+        return catalog.craftingRecipesForStation(stationId).stream()
                 .filter(recipe -> catalog.isUnlocked(recipe.requiredAge(), state.ageId()))
                 .toList();
     }
@@ -285,6 +366,58 @@ public final class GameEngine {
                 machine.progress = 0;
             }
         }
+    }
+
+    private boolean startCraftingIfPossible(
+            CraftingRecipeDef recipe,
+            Map<String, Long> stock,
+            Map<String, Long> tools
+    ) {
+        if (!canAfford(stock, recipe.inputs())) {
+            return false;
+        }
+        List<String> selectedTools = chooseToolIds(tools, recipe.toolRequirements());
+        if (selectedTools == null) {
+            return false;
+        }
+        consume(stock, recipe.inputs());
+        for (String toolId : selectedTools) {
+            tools.put(toolId, tools.get(toolId) - 1L);
+        }
+        return true;
+    }
+
+    /**
+     * 每个工具要求独立选择一把可用工具：先最低足够等级，再最低当前耐久，最后按 ID 字典序。
+     * 返回 null 表示至少有一条工具要求无法满足。
+     */
+    private List<String> chooseToolIds(Map<String, Long> tools, List<ToolRequirement> requirements) {
+        List<String> chosen = new ArrayList<>(requirements.size());
+        for (ToolRequirement requirement : requirements) {
+            ToolDef best = null;
+            long bestDurability = Long.MAX_VALUE;
+            for (ToolDef tool : toolsById.values()) {
+                if (!tool.family().equals(requirement.family()) || tool.tier() < requirement.minTier()) {
+                    continue;
+                }
+                Long durability = tools.get(tool.id());
+                if (durability == null || durability <= 0) {
+                    continue;
+                }
+                boolean betterTier = best == null || tool.tier() < best.tier();
+                boolean sameTier = best != null && tool.tier() == best.tier();
+                if (betterTier || (sameTier && (durability < bestDurability
+                        || (durability == bestDurability && tool.id().compareTo(best.id()) < 0)))) {
+                    best = tool;
+                    bestDurability = durability;
+                }
+            }
+            if (best == null) {
+                return null;
+            }
+            chosen.add(best.id());
+        }
+        return chosen;
     }
 
     private static void produce(
@@ -369,6 +502,47 @@ public final class GameEngine {
         return recipe;
     }
 
+    private CraftingRecipeDef requireCraftingRecipe(String recipeId) {
+        CraftingRecipeDef recipe = recipeId == null ? null : craftingRecipesById.get(recipeId);
+        if (recipe == null) {
+            throw new GameCommandException(GameCommandException.Code.NOT_FOUND,
+                    "制作配方不存在：" + recipeId);
+        }
+        return recipe;
+    }
+
+    private CraftingStationDef requireCraftingStation(String stationId) {
+        CraftingStationDef station = stationId == null ? null : craftingStationsById.get(stationId);
+        if (station == null) {
+            throw new GameCommandException(GameCommandException.Code.NOT_FOUND,
+                    "制作站不存在：" + stationId);
+        }
+        return station;
+    }
+
+    private void requireCraftingStationAvailable(GameState state, CraftingRecipeDef recipe) {
+        CraftingStationDef station = requireCraftingStation(recipe.stationId());
+        if (!catalog.isUnlocked(station.requiredAge(), state.ageId())) {
+            throw new GameCommandException(GameCommandException.Code.LOCKED,
+                    "制作站「" + station.name() + "」需要在「" + catalog.age(station.requiredAge()).name() + "」解锁");
+        }
+        String requiredBuildingId = station.requiredBuildingId();
+        if (requiredBuildingId != null && countBuildings(state, requiredBuildingId) == 0) {
+            String buildingName = catalog.findBuilding(requiredBuildingId)
+                    .map(BuildingDef::name).orElse(requiredBuildingId);
+            throw new GameCommandException(GameCommandException.Code.LOCKED,
+                    "制作配方「" + recipe.name() + "」需要先建成「" + buildingName + "」");
+        }
+    }
+
+    private boolean isCraftingStationAvailable(GameState state, CraftingStationDef station) {
+        if (!catalog.isUnlocked(station.requiredAge(), state.ageId())) {
+            return false;
+        }
+        String requiredBuildingId = station.requiredBuildingId();
+        return requiredBuildingId == null || countBuildings(state, requiredBuildingId) > 0;
+    }
+
     private MachineState requireMachine(GameState state, String machineId) {
         return state.machines().stream().filter(machine -> machine.id().equals(machineId)).findFirst()
                 .orElseThrow(() -> new GameCommandException(GameCommandException.Code.NOT_FOUND,
@@ -386,7 +560,14 @@ public final class GameEngine {
 
     private static GameState withMachines(GameState state, List<MachineState> machines) {
         return new GameState(state.ageId(), state.activeActionId(), state.actionProgressMillis(),
-                state.resources(), state.lifetimeProduced(), machines, state.claimedMilestones());
+                state.resources(), state.lifetimeProduced(), machines, state.claimedMilestones(),
+                state.activeCraftingId(), state.craftingProgressMillis(), state.toolDurability());
+    }
+
+    private static GameState withCrafting(GameState state, String recipeId, long progressMillis) {
+        return new GameState(state.ageId(), state.activeActionId(), state.actionProgressMillis(),
+                state.resources(), state.lifetimeProduced(), state.machines(), state.claimedMilestones(),
+                recipeId, progressMillis, state.toolDurability());
     }
 
     private static String nextInstanceId(GameState state, String buildingId) {

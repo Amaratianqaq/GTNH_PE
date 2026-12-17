@@ -17,7 +17,10 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -172,6 +175,43 @@ class GameServiceTest {
 
         assertNull(state.offlineReport());
         assertTrue(state.resources().isEmpty());
+        fixture.service.shutdown();
+    }
+
+    @Test
+    void legacyV1SaveIsMigratedOnStartupInsteadOfBeingQuarantined() throws IOException {
+        MutableClock clock = new MutableClock(START);
+        Fixture fixture = fixture(clock);
+        Path savePath = fixture.repository.savePath();
+        Files.createDirectories(savePath.getParent());
+        Map<String, Object> legacyState = new LinkedHashMap<>();
+        legacyState.put("ageId", "frontier");
+        legacyState.put("activeActionId", "gather_wood");
+        legacyState.put("actionProgressMillis", 1_000);
+        legacyState.put("resources", Map.of("wood", 2L));
+        legacyState.put("lifetimeProduced", Map.of("wood", 3L));
+        legacyState.put("machines", List.of());
+        legacyState.put("claimedMilestones", Set.of());
+        Map<String, Object> legacySave = new LinkedHashMap<>();
+        legacySave.put("schemaVersion", 1);
+        legacySave.put("contentVersion", "steam-age/1");
+        legacySave.put("savedAtEpochMillis", START);
+        legacySave.put("state", legacyState);
+        objectMapper.writeValue(savePath.toFile(), legacySave);
+
+        fixture.service.initialize();
+        StateResponse state = fixture.service.state();
+
+        assertEquals("gather_wood", state.activeActionId());
+        assertEquals(1_000, state.actionProgressMillis());
+        assertEquals(2L, state.resources().get("wood"));
+        assertNull(state.activeCraftingId());
+        assertEquals(0, state.craftingProgressMillis());
+        assertTrue(state.toolDurability().isEmpty());
+        assertNull(state.offlineReport());
+        SaveGame rewritten = fixture.repository.load().orElseThrow();
+        assertEquals(SaveGame.CURRENT_SCHEMA_VERSION, rewritten.schemaVersion());
+        assertTrue(Files.exists(fixture.repository.savePath()), "迁移后应写回正常存档");
         fixture.service.shutdown();
     }
 

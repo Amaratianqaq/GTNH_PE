@@ -23,19 +23,36 @@ public final class TestGameStates {
             lifetime.merge(id, amount, TestGameStates::cappedAdd);
         }
         return new GameState(state.ageId(), state.activeActionId(), state.actionProgressMillis(),
-                resources, lifetime, state.machines(), state.claimedMilestones());
+                resources, lifetime, state.machines(), state.claimedMilestones(),
+                state.activeCraftingId(), state.craftingProgressMillis(), state.toolDurability());
     }
 
     public static GameState withAge(GameState state, String ageId) {
         return new GameState(ageId, state.activeActionId(), state.actionProgressMillis(),
-                state.resources(), state.lifetimeProduced(), state.machines(), state.claimedMilestones());
+                state.resources(), state.lifetimeProduced(), state.machines(), state.claimedMilestones(),
+                state.activeCraftingId(), state.craftingProgressMillis(), state.toolDurability());
     }
 
     public static GameState withLifetime(GameState state, String resourceId, long amount) {
         Map<String, Long> lifetime = new LinkedHashMap<>(state.lifetimeProduced());
         lifetime.merge(resourceId, amount, TestGameStates::cappedAdd);
         return new GameState(state.ageId(), state.activeActionId(), state.actionProgressMillis(),
-                state.resources(), lifetime, state.machines(), state.claimedMilestones());
+                state.resources(), lifetime, state.machines(), state.claimedMilestones(),
+                state.activeCraftingId(), state.craftingProgressMillis(), state.toolDurability());
+    }
+
+    public static GameState withCrafting(GameState state, String recipeId, long progressMillis) {
+        return new GameState(state.ageId(), state.activeActionId(), state.actionProgressMillis(),
+                state.resources(), state.lifetimeProduced(), state.machines(), state.claimedMilestones(),
+                recipeId, progressMillis, state.toolDurability());
+    }
+
+    public static GameState withTool(GameState state, String toolId, long durability) {
+        Map<String, Long> tools = new LinkedHashMap<>(state.toolDurability());
+        tools.put(toolId, durability);
+        return new GameState(state.ageId(), state.activeActionId(), state.actionProgressMillis(),
+                state.resources(), state.lifetimeProduced(), state.machines(), state.claimedMilestones(),
+                state.activeCraftingId(), state.craftingProgressMillis(), tools);
     }
 
     private static long cappedAdd(long left, long right) {

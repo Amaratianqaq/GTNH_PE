@@ -38,6 +38,16 @@ public class GameController {
         return gameService.selectAction(requireText(request.actionId(), "actionId"));
     }
 
+    @PostMapping("/commands/select-crafting")
+    public StateResponse selectCrafting(@RequestBody SelectCraftingRequest request) {
+        return gameService.selectCrafting(requireText(request.recipeId(), "recipeId"));
+    }
+
+    @PostMapping("/commands/stop-crafting")
+    public StateResponse stopCrafting() {
+        return gameService.stopCrafting();
+    }
+
     @PostMapping("/commands/build")
     public StateResponse build(@RequestBody BuildRequest request) {
         return gameService.build(requireText(request.buildingId(), "buildingId"));
@@ -77,6 +87,9 @@ public class GameController {
     }
 
     public record SelectActionRequest(String actionId) {
+    }
+
+    public record SelectCraftingRequest(String recipeId) {
     }
 
     public record BuildRequest(String buildingId) {

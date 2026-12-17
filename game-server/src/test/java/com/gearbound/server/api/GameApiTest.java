@@ -51,6 +51,7 @@ class GameApiTest {
         assertEquals(HttpStatus.OK, catalogResponse.getStatusCode());
         JsonNode catalog = objectMapper.readTree(catalogResponse.getBody());
         assertEquals("steam-age/1", catalog.path("contentVersion").asText());
+        assertEquals(2, catalog.path("saveSchemaVersion").asInt());
         assertEquals(3, catalog.path("ages").size());
         assertEquals("steam", catalog.path("ages").get(2).path("id").asText());
         assertEquals("buildingCount", catalog.path("milestones").get(0)
@@ -65,12 +66,25 @@ class GameApiTest {
         JsonNode initial = readState(rest.getForEntity("/api/state", String.class));
         assertEquals("frontier", initial.path("ageId").asText());
         assertTrue(initial.path("activeActionId").isNull());
+        assertTrue(initial.path("activeCraftingId").isNull());
+        assertEquals(0, initial.path("craftingProgressMillis").asLong());
+        assertEquals(0, initial.path("toolDurability").size());
         assertEquals(0, initial.path("machines").size());
 
         ResponseEntity<String> selected = rest.postForEntity("/api/commands/select-action",
                 Map.of("actionId", "gather_wood"), String.class);
         assertEquals(HttpStatus.OK, selected.getStatusCode());
         assertEquals("gather_wood", objectMapper.readTree(selected.getBody()).path("activeActionId").asText());
+
+        ResponseEntity<String> unknownCraft = rest.postForEntity("/api/commands/select-crafting",
+                Map.of("recipeId", "not_a_recipe"), String.class);
+        assertEquals(HttpStatus.NOT_FOUND, unknownCraft.getStatusCode());
+        assertEquals("NOT_FOUND", objectMapper.readTree(unknownCraft.getBody()).path("code").asText());
+
+        ResponseEntity<String> stopCraft = rest.postForEntity("/api/commands/stop-crafting",
+                Map.of(), String.class);
+        assertEquals(HttpStatus.OK, stopCraft.getStatusCode());
+        assertTrue(objectMapper.readTree(stopCraft.getBody()).path("activeCraftingId").isNull());
 
         ResponseEntity<String> poor = rest.postForEntity("/api/commands/build",
                 Map.of("buildingId", "kiln"), String.class);
