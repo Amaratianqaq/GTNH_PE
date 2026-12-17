@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 |---|---|
-| 状态 | 已采纳（S1.1–S1.11 已落地：冶炼炉熔铸/3×3 蓝图、铁制工具组/工具条件零件、青铜收束/旧线标识、任务书/奖励与 schema v3；S1.12 平衡模拟待做，真实多方块摆放待 W1.8） |
+| 状态 | 已采纳（S1.1–S1.12 已落地：冶炼炉熔铸/3×3 蓝图、铁制工具组/工具条件零件、青铜收束/旧线标识、任务书/奖励与 schema v3、平衡模拟与 ×5.5 节奏系数；S1.13 收尾待做，真实多方块摆放待 W1.8） |
 | 日期 | 2026-12-17 |
 | 关联任务 | S1.1；直接影响 S1.2、S1.3、S1.6、S1.8、W1.1、W1.3、W1.8 |
 | 关联文档 | [荒野手作设计草案](../design/stone-age.md)、[任务拆分与恢复面板](../plans/wilderness-and-world-map.md) |
@@ -237,3 +237,10 @@ controller = (2, 0)，allowRotation = true，allowWallSharing = true
 - **存档 schema v3**：`SaveGame.CURRENT_SCHEMA_VERSION=3`；新增 `LegacySaveV2` 与 `SaveMigrations.fromV2`（v2 旧信封→补空 `claimedQuests`）；`fromV1` 同步补空集，`JsonFileSaveRepository` 支持 1/2/3 并都写回 v3。`StateResponse` 增加 `claimedQuests`，`CatalogResponse` 增加 `quests`，新增 `POST /api/commands/claim-quest {"questId":"..."}` 与 `GameService.claimQuest`。此前的 schema v2 存档不因新字段被拒。
 - **界面**：新增第五个导航页「任务书」；顶部 `#quest-next-banner` 显示下一步主线，主线/可选分区、任务卡显示状态（进行中/条件达成/已领取）、复用条件进度条、一次性奖励 chips、领取按钮。右侧栏新增 `#rail-next-quest`：“下一步 · 主线任务”卡显示当前主线、条件进度；可领取时直接显示按钮。所有任务从 `/api/catalog` 的 `quests` 按数据渲染，无任务 ID 硬编码逻辑。领取成功 toast 显示“已领取「…」奖励：… · 下一步：…”，重复领取被服务端拒绝；领取时代里程碑导致时代变化时 toast 显示“进入「…」！新解锁任务：…”。帮助新增「任务书与下一步」。
 - **验证**：新增 `QuestBookTest`（4 项：11 任务 6 主线 +5 可选且奖励有效、下一步、至少两条并行任务且领取后推进下一步；可选任务奖励只发一次与未达成/锁定拦截；纯数据追加任务可用；坏任务未知时代/负 order/未知条件资源/未知奖励资源/空条件被汇总拒绝）。`ContentCatalogTest` 断言 11 任务；`GameApiTest` 断言 catalog 的 quests、state 的 claimedQuests 以及 `claim-quest` 的 NOT_READY/NOT_FOUND；`SaveMigrationTest` 更新当前 v3 roundtrip（含 claimedQuests）并新增 v2→v3 迁移测试；全量 **76** 项测试通过。无头 Chrome 真实新档验证 5 个导航项、任务书 10 张可见任务卡（6 主线+4 可选、均进行中）、第一步任务条件与奖励、右侧下一步卡片、帮助「任务书与下一步」；fixture 领取 `q_first_wood` 后卡片变已领取、奖励木板2进库存/累计、toast 下一步为「搭起工作台」、主线下步与右侧卡同步推进；青铜里程碑 fixture 领取后出现“新解锁任务：可选：锯一只铁齿轮”，进入任务书可见 11 张卡、5 个可选；1440/1024 无横向溢出。
+
+### S1.12（已完成）
+
+- **统一节奏系数**：`ContentCatalog.Builder` 新增 `durationScalePercent`（默认 100，`steamAge(int)` 可在 build 前设置）；在 action/recipe/craftingRecipe/oreSite 入目录时按 `round(base × percent / 100)` 等比缩放周期，缩放发生在目录校验前，矿点 harvestDuration 与行动周期仍一致。`ContentCatalog.steamAge()` 仍为 100% 规则基准；Spring 的 `GameConfiguration.contentCatalog(properties)` 改用 `GameProperties.durationScalePercent()`，`application.yml` 默认 **550**（×5.5）。成本、产出、配方 ID、存档字段一律未改；旧 schema v3 存档可直接读（周期变长不会让旧进度越界）。
+- **可复现模拟器**：`game-core/src/test/java/.../balance/StoneAgeBalanceSimulator.java` 仅通过 `GameEngine.selectAction/selectCrafting/build/setMachineRecipe/setMachineEnabled/advance/claimQuest/claimMilestone` 推进，不写库存、不伪造时间。自动领取可达任务（主线优先）并把奖励计入正常库存/累计；每个设备批次后暂停，避免后续误耗。统计首次事件、忙时、最长单次推进、最少可见未领任务/里程碑目标。三种策略：积极（63.70 min 到 iron_toolkit，37.20 min 到 bronze_age）、放置（阶段之间各离开 10 分钟×7，共 125.60 min≤8h）、偏科（完全不制作工具/不建焦炉/研钵/探测器，仍 23.13 min 到 bronze）。
+- **首轮结果与调参**：调参前 100% 下积极完整首通 11.58 min，远低于 §2 的 45–70 min；×5.5 后完整首通 **63.70 min**，青铜收束 37.20 min；事件落在 4–8 阶段预算或 ±25% 内，早期教程（工作台1.16/燧石镐4.92/研钵6.75 min）快于上限并延续 S1.4–S1.10 的既有实测注记。最长强制等待 44,000ms（8s 基准周期 ×5.5）；开放目标最小 2；手工忙时占 63.5%（40.46/63.70 min，留 36.5% 切换余量），机器合计 30.1% 均非限速瓶颈。铜矿石 75/min vs 15/min（5.00×）、锡矿石47.37 vs15（3.16×）、原木100 vs80（1.25×）、木炭60 vs15（4.00×）均 ≥1.2×；3熔融铜+1熔融锡→4熔融青铜→4锭=1.00× 单位守恒。详见 [S1.12 平衡报告](../balance/stone-age-s1.12.md)。
+- **验证**：新增 `StoneAgeBalanceTest`（3 项：积极策略的预算/可复现/时长缩放；放置策略≤8h；偏科无工具到青铜）与 `BalanceDesignConstraintsTest`（1 项：供给/需求比、金属守恒、手工占比≤80%）；`GameApiTest` 断言默认 Spring 配置下 `/api/catalog` 的 `gather_wood` 为16,500ms；全量 **80** 项测试通过。未改变 schema 版本，所有既有迁移/界面测试保持通过；本任务无新 UI 交互，仅服务器周期数值随配置生效（需按 S1.13 做一次 PC 端浏览确认/截图收尾）。

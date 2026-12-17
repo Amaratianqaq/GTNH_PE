@@ -87,7 +87,18 @@ public final class ContentCatalog {
     }
 
     public static ContentCatalog steamAge() {
-        return builder(STEAM_AGE_VERSION).add(new SteamAgeContentPack()).build();
+        return steamAge(100);
+    }
+
+    /**
+     * S1.12 的统一节奏旋钮：在保持基础配方表/比例不变的前提下，等比缩放所有
+     * 采集、设备配方、手工配方与矿点元数据的周期。100 为基准；服务器默认读
+     * gearbound.duration-scale-percent（首轮调参为 550，即 ×5.5）。
+     */
+    public static ContentCatalog steamAge(int durationScalePercent) {
+        Builder builder = builder(STEAM_AGE_VERSION);
+        builder.durationScalePercent(durationScalePercent);
+        return builder.add(new SteamAgeContentPack()).build();
     }
 
     public static ContentCatalog from(String contentVersion, List<? extends ContentPack> packs) {
@@ -257,6 +268,7 @@ public final class ContentCatalog {
         private final Map<String, StructureBlueprintDef> structureBlueprints = new LinkedHashMap<>();
         private final Map<String, OreSiteDef> oreSites = new LinkedHashMap<>();
         private final Map<String, QuestDef> quests = new LinkedHashMap<>();
+        private int durationScalePercent = 100;
 
         private Builder(String contentVersion) {
             this.contentVersion = contentVersion;
@@ -268,6 +280,22 @@ public final class ContentCatalog {
             return this;
         }
 
+        public Builder durationScalePercent(int percent) {
+            if (percent <= 0) {
+                problems.add("时长缩放百分比必须大于 0");
+            } else {
+                durationScalePercent = percent;
+            }
+            return this;
+        }
+
+        private long scaledDuration(long durationMillis) {
+            if (durationScalePercent == 100) {
+                return durationMillis;
+            }
+            return Math.max(1, Math.round(durationMillis * durationScalePercent / 100.0));
+        }
+
         public Builder age(AgeDef value) {
             return put(ages, "时代", value == null ? null : value.id(), value);
         }
@@ -277,6 +305,11 @@ public final class ContentCatalog {
         }
 
         public Builder action(GatherActionDef value) {
+            if (value != null && durationScalePercent != 100) {
+                value = new GatherActionDef(value.id(), value.name(), value.icon(), value.description(),
+                        value.requiredAge(), scaledDuration(value.durationMillis()), value.outputs(),
+                        value.toolRequirements());
+            }
             return put(actions, "行动", value == null ? null : value.id(), value);
         }
 
@@ -285,6 +318,11 @@ public final class ContentCatalog {
         }
 
         public Builder recipe(RecipeDef value) {
+            if (value != null && durationScalePercent != 100) {
+                value = new RecipeDef(value.id(), value.buildingId(), value.name(), value.description(),
+                        value.requiredAge(), scaledDuration(value.durationMillis()), value.inputs(), value.outputs(),
+                        value.reusableInputs());
+            }
             return put(recipes, "配方", value == null ? null : value.id(), value);
         }
 
@@ -301,6 +339,11 @@ public final class ContentCatalog {
         }
 
         public Builder craftingRecipe(CraftingRecipeDef value) {
+            if (value != null && durationScalePercent != 100) {
+                value = new CraftingRecipeDef(value.id(), value.stationId(), value.name(), value.description(),
+                        value.requiredAge(), scaledDuration(value.durationMillis()), value.inputs(), value.outputs(),
+                        value.toolRequirements(), value.toolOutputs());
+            }
             return put(craftingRecipes, "制作配方", value == null ? null : value.id(), value);
         }
 
@@ -309,6 +352,12 @@ public final class ContentCatalog {
         }
 
         public Builder oreSite(OreSiteDef value) {
+            if (value != null && durationScalePercent != 100) {
+                value = new OreSiteDef(value.id(), value.name(), value.icon(), value.description(),
+                        value.requiredAge(), value.resourceId(), value.siteType(), value.yieldPerHarvest(),
+                        scaledDuration(value.harvestDurationMillis()), value.toolRequirements(),
+                        value.guaranteedInStartingArea(), value.harvestActionId());
+            }
             return put(oreSites, "矿点", value == null ? null : value.id(), value);
         }
 

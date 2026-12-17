@@ -17,6 +17,7 @@ gearbound:
   offline-cap-seconds: 28800
   offline-report-threshold-seconds: 30
   autosave-millis: 15000
+  duration-scale-percent: 550
 
 logging:
   level:

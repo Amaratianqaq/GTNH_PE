@@ -13,9 +13,9 @@ import java.time.Clock;
 public class GameConfiguration {
 
     @Bean
-    public ContentCatalog contentCatalog() {
-        // 将来叠加后续时代时，只需把新的 ContentPack 也传进来；引擎无需改动。
-        return ContentCatalog.steamAge();
+    public ContentCatalog contentCatalog(GameProperties properties) {
+        // S1.12 统一的节奏旋钮；所有实际服务器会话、API 与 UI 都看到缩放后的周期。
+        return ContentCatalog.steamAge((int) properties.durationScalePercent());
     }
 
     @Bean

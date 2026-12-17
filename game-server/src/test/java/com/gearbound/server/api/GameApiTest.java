@@ -18,6 +18,7 @@ import java.nio.file.Path;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -58,6 +59,14 @@ class GameApiTest {
                 .path("requirements").get(0).path("type").asText());
         assertEquals(1000, catalog.path("tickMillis").asLong());
         assertEquals(28800, catalog.path("offlineCapSeconds").asLong());
+        JsonNode gatherWood = null;
+        for (JsonNode action : catalog.path("actions")) {
+            if ("gather_wood".equals(action.path("id").asText())) {
+                gatherWood = action;
+            }
+        }
+        assertNotNull(gatherWood);
+        assertEquals(16_500, gatherWood.path("durationMillis").asLong());
         assertEquals(11, catalog.path("tools").size());
         assertEquals(2, catalog.path("craftingStations").size());
         assertEquals(26, catalog.path("craftingRecipes").size());

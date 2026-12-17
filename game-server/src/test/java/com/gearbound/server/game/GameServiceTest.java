@@ -274,7 +274,7 @@ class GameServiceTest {
 
     private Fixture fixture(MutableClock clock) {
         Path savePath = tempDir.resolve("data").resolve("save.json");
-        GameProperties properties = new GameProperties(savePath.toString(), 1_000, 28_800, 30, 15_000);
+        GameProperties properties = new GameProperties(savePath.toString(), 1_000, 28_800, 30, 15_000, 550);
         JsonFileSaveRepository repository = new JsonFileSaveRepository(objectMapper, properties);
         GameService service = new GameService(catalog, engine, repository, properties, clock);
         return new Fixture(service, repository, properties);

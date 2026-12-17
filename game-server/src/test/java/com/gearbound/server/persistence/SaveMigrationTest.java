@@ -48,7 +48,7 @@ class SaveMigrationTest {
                 )
         );
         objectMapper.writeValue(savePath.toFile(), legacy);
-        GameProperties properties = new GameProperties(savePath.toString(), 1_000, 28_800, 30, 15_000);
+        GameProperties properties = new GameProperties(savePath.toString(), 1_000, 28_800, 30, 15_000, 550);
         JsonFileSaveRepository repository = new JsonFileSaveRepository(objectMapper, properties);
 
         SaveGame loaded = repository.load().orElseThrow();
@@ -77,7 +77,7 @@ class SaveMigrationTest {
         Path savePath = tempDir.resolve("future-save.json");
         Files.writeString(savePath,
                 "{\"schemaVersion\":99,\"contentVersion\":\"future\",\"savedAtEpochMillis\":1,\"state\":{}}");
-        GameProperties properties = new GameProperties(savePath.toString(), 1_000, 28_800, 30, 15_000);
+        GameProperties properties = new GameProperties(savePath.toString(), 1_000, 28_800, 30, 15_000, 550);
         JsonFileSaveRepository repository = new JsonFileSaveRepository(objectMapper, properties);
 
         SaveLoadException error = assertThrows(SaveLoadException.class, repository::load);
@@ -101,7 +101,7 @@ class SaveMigrationTest {
                 Set.of("q_first_wood")
         );
         SaveGame save = new SaveGame(SaveGame.CURRENT_SCHEMA_VERSION, "steam-age/1", 1_700_000_000_000L, state);
-        GameProperties properties = new GameProperties(savePath.toString(), 1_000, 28_800, 30, 15_000);
+        GameProperties properties = new GameProperties(savePath.toString(), 1_000, 28_800, 30, 15_000, 550);
         JsonFileSaveRepository repository = new JsonFileSaveRepository(objectMapper, properties);
 
         repository.save(save);
@@ -134,7 +134,7 @@ class SaveMigrationTest {
                 )
         );
         objectMapper.writeValue(savePath.toFile(), legacy);
-        GameProperties properties = new GameProperties(savePath.toString(), 1_000, 28_800, 30, 15_000);
+        GameProperties properties = new GameProperties(savePath.toString(), 1_000, 28_800, 30, 15_000, 550);
         JsonFileSaveRepository repository = new JsonFileSaveRepository(objectMapper, properties);
 
         SaveGame loaded = repository.load().orElseThrow();
@@ -176,7 +176,7 @@ class SaveMigrationTest {
                 )
         );
         objectMapper.writeValue(savePath.toFile(), legacy);
-        GameProperties properties = new GameProperties(savePath.toString(), 1_000, 28_800, 30, 15_000);
+        GameProperties properties = new GameProperties(savePath.toString(), 1_000, 28_800, 30, 15_000, 550);
         JsonFileSaveRepository repository = new JsonFileSaveRepository(objectMapper, properties);
 
         SaveGame loaded = repository.load().orElseThrow();

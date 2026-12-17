@@ -12,7 +12,8 @@ public record GameProperties(
         @DefaultValue("1000") long tickMillis,
         @DefaultValue("28800") long offlineCapSeconds,
         @DefaultValue("30") long offlineReportThresholdSeconds,
-        @DefaultValue("15000") long autosaveMillis
+        @DefaultValue("15000") long autosaveMillis,
+        @DefaultValue("550") long durationScalePercent
 ) {
 
     public GameProperties {
@@ -27,6 +28,9 @@ public record GameProperties(
         }
         if (autosaveMillis <= 0) {
             throw new IllegalArgumentException("gearbound.autosave-millis 必须大于 0");
+        }
+        if (durationScalePercent <= 0) {
+            throw new IllegalArgumentException("gearbound.duration-scale-percent 必须大于 0");
         }
     }
 
