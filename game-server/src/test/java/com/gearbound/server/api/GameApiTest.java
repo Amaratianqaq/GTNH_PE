@@ -1,0 +1,102 @@
+package com.gearbound.server.api;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class GameApiTest {
+
+    private static final Path SAVE_DIR;
+
+    static {
+        try {
+            SAVE_DIR = Files.createTempDirectory("gearbound-api-test-");
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+    }
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        registry.add("gearbound.save-path", () -> SAVE_DIR.resolve("save.json").toString());
+        registry.add("gearbound.autosave-millis", () -> "600000");
+    }
+
+    @Autowired
+    TestRestTemplate rest;
+
+    @Autowired
+    ObjectMapper objectMapper;
+
+    @Test
+    void catalogStateCommandsAndErrorsShareStableJsonContracts() throws Exception {
+        ResponseEntity<String> catalogResponse = rest.getForEntity("/api/catalog", String.class);
+        assertEquals(HttpStatus.OK, catalogResponse.getStatusCode());
+        JsonNode catalog = objectMapper.readTree(catalogResponse.getBody());
+        assertEquals("steam-age/1", catalog.path("contentVersion").asText());
+        assertEquals(3, catalog.path("ages").size());
+        assertEquals("steam", catalog.path("ages").get(2).path("id").asText());
+        assertEquals("buildingCount", catalog.path("milestones").get(0)
+                .path("requirements").get(0).path("type").asText());
+        assertEquals(1000, catalog.path("tickMillis").asLong());
+        assertEquals(28800, catalog.path("offlineCapSeconds").asLong());
+
+        JsonNode initial = readState(rest.getForEntity("/api/state", String.class));
+        assertEquals("frontier", initial.path("ageId").asText());
+        assertTrue(initial.path("activeActionId").isNull());
+        assertEquals(0, initial.path("machines").size());
+
+        ResponseEntity<String> selected = rest.postForEntity("/api/commands/select-action",
+                Map.of("actionId", "gather_wood"), String.class);
+        assertEquals(HttpStatus.OK, selected.getStatusCode());
+        assertEquals("gather_wood", objectMapper.readTree(selected.getBody()).path("activeActionId").asText());
+
+        ResponseEntity<String> poor = rest.postForEntity("/api/commands/build",
+                Map.of("buildingId", "kiln"), String.class);
+        assertEquals(HttpStatus.CONFLICT, poor.getStatusCode());
+        JsonNode poorBody = objectMapper.readTree(poor.getBody());
+        assertEquals("INSUFFICIENT_RESOURCES", poorBody.path("code").asText());
+        assertTrue(poorBody.path("message").asText().contains("材料不足"));
+
+        ResponseEntity<String> locked = rest.postForEntity("/api/commands/select-action",
+                Map.of("actionId", "gather_iron"), String.class);
+        assertEquals(HttpStatus.CONFLICT, locked.getStatusCode());
+        assertEquals("LOCKED", objectMapper.readTree(locked.getBody()).path("code").asText());
+
+        ResponseEntity<String> missing = rest.postForEntity("/api/commands/select-action",
+                Map.of(), String.class);
+        assertEquals(HttpStatus.BAD_REQUEST, missing.getStatusCode());
+        assertEquals("INVALID_REQUEST", objectMapper.readTree(missing.getBody()).path("code").asText());
+
+        ResponseEntity<String> unknown = rest.postForEntity("/api/commands/build",
+                Map.of("buildingId", "not_a_building"), String.class);
+        assertEquals(HttpStatus.NOT_FOUND, unknown.getStatusCode());
+        assertEquals("NOT_FOUND", objectMapper.readTree(unknown.getBody()).path("code").asText());
+
+        ResponseEntity<String> page = rest.getForEntity("/", String.class);
+        assertEquals(HttpStatus.OK, page.getStatusCode());
+        assertTrue(page.getBody().contains("<title>齿轮长阶"));
+    }
+
+    private JsonNode readState(ResponseEntity<String> response) throws Exception {
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        return objectMapper.readTree(response.getBody());
+    }
+}

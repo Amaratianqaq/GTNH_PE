@@ -1,0 +1,438 @@
+package com.gearbound.core.engine;
+
+import com.gearbound.core.content.BuildingDef;
+import com.gearbound.core.content.ContentCatalog;
+import com.gearbound.core.content.GatherActionDef;
+import com.gearbound.core.content.MilestoneDef;
+import com.gearbound.core.content.RecipeDef;
+import com.gearbound.core.content.Requirement;
+import com.gearbound.core.model.GameState;
+import com.gearbound.core.model.MachineState;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * 纯 Java、无时钟依赖的游戏规则引擎。
+ *
+ * <p>时间只以 elapsedMillis 进入，因此在线逐秒推进、离线一次结算和单元测试都走同一条路径。
+ * 引擎不可变且无状态，所有修改都返回新的 GameState。</p>
+ */
+public final class GameEngine {
+
+    private final ContentCatalog catalog;
+    private final Map<String, GatherActionDef> actionsById;
+    private final Map<String, RecipeDef> recipesById;
+
+    public GameEngine(ContentCatalog catalog) {
+        this.catalog = Objects.requireNonNull(catalog, "catalog");
+        this.actionsById = new LinkedHashMap<>();
+        catalog.actions().forEach(action -> actionsById.put(action.id(), action));
+        this.recipesById = new LinkedHashMap<>();
+        catalog.recipes().forEach(recipe -> recipesById.put(recipe.id(), recipe));
+    }
+
+    public GameState newState() {
+        return GameState.initial(catalog.initialAgeId());
+    }
+
+    public GameState selectAction(GameState state, String actionId) {
+        GatherActionDef action = requireAction(actionId);
+        requireUnlocked(action.requiredAge(), state.ageId(), "行动「" + action.name() + "」");
+        if (Objects.equals(state.activeActionId(), actionId)) {
+            return state;
+        }
+        return new GameState(state.ageId(), actionId, 0, state.resources(), state.lifetimeProduced(),
+                state.machines(), state.claimedMilestones());
+    }
+
+    public GameState build(GameState state, String buildingId) {
+        BuildingDef building = requireBuilding(buildingId);
+        requireUnlocked(building.requiredAge(), state.ageId(), "设备「" + building.name() + "」");
+        if (countBuildings(state, buildingId) >= building.maxCount()) {
+            throw new GameCommandException(GameCommandException.Code.LIMIT_REACHED,
+                    "「" + building.name() + "」最多只能建造 " + building.maxCount() + " 台");
+        }
+        List<String> shortages = shortages(state.resources(), building.cost());
+        if (!shortages.isEmpty()) {
+            throw new GameCommandException(GameCommandException.Code.INSUFFICIENT_RESOURCES,
+                    "建造「" + building.name() + "」的材料不足：" + String.join("、", shortages));
+        }
+
+        Map<String, Long> resources = new LinkedHashMap<>(state.resources());
+        consume(resources, building.cost());
+        List<MachineState> machines = new ArrayList<>(state.machines());
+        String recipeId = availableRecipes(state, buildingId).stream().findFirst().map(RecipeDef::id).orElse(null);
+        machines.add(new MachineState(nextInstanceId(state, buildingId), buildingId, recipeId, true, false, 0));
+        return new GameState(state.ageId(), state.activeActionId(), state.actionProgressMillis(),
+                resources, state.lifetimeProduced(), machines, state.claimedMilestones());
+    }
+
+    public GameState setMachineRecipe(GameState state, String machineId, String recipeId) {
+        MachineState machine = requireMachine(state, machineId);
+        RecipeDef recipe = requireRecipe(recipeId);
+        if (!recipe.buildingId().equals(machine.buildingId())) {
+            throw new GameCommandException(GameCommandException.Code.NOT_FOUND,
+                    "配方「" + recipe.name() + "」不属于该设备");
+        }
+        requireUnlocked(recipe.requiredAge(), state.ageId(), "配方「" + recipe.name() + "」");
+        if (Objects.equals(machine.recipeId(), recipeId)) {
+            return state;
+        }
+        // 换配方会放弃当前周期已经扣除的输入，需在界面上明确提示。
+        List<MachineState> machines = replaceMachine(state.machines(), machineId,
+                new MachineState(machine.id(), machine.buildingId(), recipeId,
+                        machine.enabled(), false, 0));
+        return withMachines(state, machines);
+    }
+
+    public GameState setMachineEnabled(GameState state, String machineId, boolean enabled) {
+        MachineState machine = requireMachine(state, machineId);
+        if (machine.enabled() == enabled) {
+            return state;
+        }
+        List<MachineState> machines = replaceMachine(state.machines(), machineId,
+                new MachineState(machine.id(), machine.buildingId(), machine.recipeId(),
+                        enabled, machine.active(), machine.progressMillis()));
+        return withMachines(state, machines);
+    }
+
+    public GameState claimMilestone(GameState state, String milestoneId) {
+        MilestoneDef milestone = catalog.findMilestone(milestoneId)
+                .orElseThrow(() -> new GameCommandException(GameCommandException.Code.NOT_FOUND,
+                        "里程碑不存在：" + milestoneId));
+        if (state.claimedMilestones().contains(milestoneId)) {
+            throw new GameCommandException(GameCommandException.Code.ALREADY_CLAIMED,
+                    "里程碑「" + milestone.name() + "」已经领取");
+        }
+        requireUnlocked(milestone.requiredAge(), state.ageId(), "里程碑「" + milestone.name() + "」");
+        List<String> unmet = unmetRequirements(state, milestone);
+        if (!unmet.isEmpty()) {
+            throw new GameCommandException(GameCommandException.Code.NOT_READY,
+                    "里程碑「" + milestone.name() + "」尚未完成：" + String.join("、", unmet));
+        }
+
+        Set<String> claimed = new LinkedHashSet<>(state.claimedMilestones());
+        claimed.add(milestoneId);
+        String nextAge = state.ageId();
+        if (milestone.advancesToAge() != null
+                && catalog.age(milestone.advancesToAge()).order() > catalog.age(state.ageId()).order()) {
+            nextAge = milestone.advancesToAge();
+        }
+        return new GameState(nextAge, state.activeActionId(), state.actionProgressMillis(),
+                state.resources(), state.lifetimeProduced(), state.machines(), claimed);
+    }
+
+    /**
+     * 推进模拟时间。相同初始状态下，一次推进 T 毫秒与任意分块累计推进 T 毫秒结果一致。
+     */
+    public AdvanceOutcome advance(GameState state, long elapsedMillis) {
+        Objects.requireNonNull(state, "state");
+        if (elapsedMillis < 0) {
+            throw new IllegalArgumentException("elapsedMillis 不能为负");
+        }
+        if (elapsedMillis == 0) {
+            return new AdvanceOutcome(state, Map.of());
+        }
+
+        GatherActionDef action = state.activeActionId() == null ? null : actionsById.get(state.activeActionId());
+        if (state.activeActionId() != null && action == null) {
+            throw new IllegalStateException("状态引用了未知行动：" + state.activeActionId());
+        }
+
+        Map<String, Long> stock = new LinkedHashMap<>(state.resources());
+        Map<String, Long> lifetime = new LinkedHashMap<>(state.lifetimeProduced());
+        Map<String, Long> gained = new LinkedHashMap<>();
+        List<MachineWork> machines = new ArrayList<>(state.machines().size());
+        for (MachineState machine : state.machines()) {
+            machines.add(new MachineWork(machine, recipesById));
+        }
+
+        long actionProgress = state.actionProgressMillis();
+        long remaining = elapsedMillis;
+
+        while (remaining > 0) {
+            startEligibleMachines(machines, stock);
+            long untilNext = Long.MAX_VALUE;
+            if (action != null) {
+                long left = action.durationMillis() - actionProgress;
+                if (left <= 0) {
+                    throw new IllegalStateException("行动进度超过当前周期：" + action.id());
+                }
+                untilNext = Math.min(untilNext, left);
+            }
+            for (MachineWork machine : machines) {
+                if (machine.enabled && machine.active) {
+                    long left = machine.duration - machine.progress;
+                    if (left <= 0) {
+                        throw new IllegalStateException("设备进度超过当前周期：" + machine.id);
+                    }
+                    untilNext = Math.min(untilNext, left);
+                }
+            }
+            if (untilNext == Long.MAX_VALUE) {
+                break;
+            }
+
+            long delta = Math.min(untilNext, remaining);
+            if (action != null) {
+                actionProgress += delta;
+            }
+            for (MachineWork machine : machines) {
+                if (machine.enabled && machine.active) {
+                    machine.progress += delta;
+                }
+            }
+            remaining -= delta;
+
+            if (delta < untilNext) {
+                break;
+            }
+            if (action != null && actionProgress == action.durationMillis()) {
+                produce(action.outputs(), stock, lifetime, gained);
+                actionProgress = 0;
+            }
+            for (MachineWork machine : machines) {
+                if (machine.enabled && machine.active && machine.progress == machine.duration) {
+                    produce(machine.recipe.outputs(), stock, lifetime, gained);
+                    machine.active = false;
+                    machine.progress = 0;
+                }
+            }
+        }
+
+        List<MachineState> machineStates = machines.stream().map(MachineWork::toState).toList();
+        GameState nextState = new GameState(state.ageId(), state.activeActionId(), actionProgress,
+                stock, lifetime, machineStates, state.claimedMilestones());
+        return new AdvanceOutcome(nextState, gained);
+    }
+
+    public long countBuildings(GameState state, String buildingId) {
+        return state.machines().stream().filter(machine -> machine.buildingId().equals(buildingId)).count();
+    }
+
+    public List<RecipeDef> availableRecipes(GameState state, String buildingId) {
+        return catalog.recipesForBuilding(buildingId).stream()
+                .filter(recipe -> catalog.isUnlocked(recipe.requiredAge(), state.ageId()))
+                .toList();
+    }
+
+    public boolean isMilestoneComplete(GameState state, MilestoneDef milestone) {
+        return unmetRequirements(state, milestone).isEmpty();
+    }
+
+    public long currentRequirementValue(GameState state, Requirement requirement) {
+        if (requirement instanceof Requirement.HaveResource value) {
+            return state.resources().getOrDefault(value.resourceId(), 0L);
+        }
+        if (requirement instanceof Requirement.LifetimeProduced value) {
+            return state.lifetimeProduced().getOrDefault(value.resourceId(), 0L);
+        }
+        if (requirement instanceof Requirement.BuildingCount value) {
+            return countBuildings(state, value.buildingId());
+        }
+        throw new IllegalArgumentException("未知条件类型：" + requirement);
+    }
+
+    private boolean requirementMet(GameState state, Requirement requirement) {
+        long target = switch (requirement) {
+            case Requirement.HaveResource value -> value.amount();
+            case Requirement.LifetimeProduced value -> value.amount();
+            case Requirement.BuildingCount value -> value.amount();
+        };
+        return currentRequirementValue(state, requirement) >= target;
+    }
+
+    private List<String> unmetRequirements(GameState state, MilestoneDef milestone) {
+        List<String> unmet = new ArrayList<>();
+        for (Requirement requirement : milestone.requirements()) {
+            if (!requirementMet(state, requirement)) {
+                unmet.add(describeRequirement(state, requirement));
+            }
+        }
+        return unmet;
+    }
+
+    private String describeRequirement(GameState state, Requirement requirement) {
+        long current = currentRequirementValue(state, requirement);
+        if (requirement instanceof Requirement.HaveResource value) {
+            return "持有" + resourceName(value.resourceId()) + " " + value.amount()
+                    + "（当前 " + current + "）";
+        }
+        if (requirement instanceof Requirement.LifetimeProduced value) {
+            return "累计产出" + resourceName(value.resourceId()) + " " + value.amount()
+                    + "（当前 " + current + "）";
+        }
+        if (requirement instanceof Requirement.BuildingCount value) {
+            String name = catalog.findBuilding(value.buildingId()).map(BuildingDef::name).orElse(value.buildingId());
+            return "建成" + name + " " + value.amount() + "（当前 " + current + "）";
+        }
+        return requirement.toString();
+    }
+
+    private void startEligibleMachines(List<MachineWork> machines, Map<String, Long> stock) {
+        // 按实例建成顺序贪心分配短缺原料，保证同一存档每次模拟结果相同。
+        for (MachineWork machine : machines) {
+            if (machine.enabled && !machine.active && machine.recipe != null
+                    && canAfford(stock, machine.recipe.inputs())) {
+                consume(stock, machine.recipe.inputs());
+                machine.active = true;
+                machine.progress = 0;
+            }
+        }
+    }
+
+    private static void produce(
+            Map<String, Integer> outputs,
+            Map<String, Long> stock,
+            Map<String, Long> lifetime,
+            Map<String, Long> gained
+    ) {
+        outputs.forEach((resourceId, amount) -> {
+            addCapped(stock, resourceId, amount.longValue());
+            addCapped(lifetime, resourceId, amount.longValue());
+            addCapped(gained, resourceId, amount.longValue());
+        });
+    }
+
+    private static void addCapped(Map<String, Long> target, String resourceId, long amount) {
+        long current = target.getOrDefault(resourceId, 0L);
+        target.put(resourceId, Math.min(GameState.MAX_STOCK, current + amount));
+    }
+
+    private static boolean canAfford(Map<String, Long> stock, Map<String, Integer> cost) {
+        for (Map.Entry<String, Integer> entry : cost.entrySet()) {
+            if (stock.getOrDefault(entry.getKey(), 0L) < entry.getValue().longValue()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static void consume(Map<String, Long> stock, Map<String, Integer> cost) {
+        cost.forEach((resourceId, amount) -> {
+            long left = stock.getOrDefault(resourceId, 0L) - amount.longValue();
+            if (left == 0) {
+                stock.remove(resourceId);
+            } else {
+                stock.put(resourceId, left);
+            }
+        });
+    }
+
+    private List<String> shortages(Map<String, Long> stock, Map<String, Integer> cost) {
+        List<String> result = new ArrayList<>();
+        cost.forEach((resourceId, amount) -> {
+            long missing = amount.longValue() - stock.getOrDefault(resourceId, 0L);
+            if (missing > 0) {
+                result.add(resourceName(resourceId) + "还差 " + missing);
+            }
+        });
+        return result;
+    }
+
+    private String resourceName(String resourceId) {
+        return catalog.findResource(resourceId).map(resource -> resource.name()).orElse(resourceId);
+    }
+
+    private void requireUnlocked(String requiredAge, String currentAge, String subject) {
+        if (!catalog.isUnlocked(requiredAge, currentAge)) {
+            throw new GameCommandException(GameCommandException.Code.LOCKED,
+                    subject + "需要在「" + catalog.age(requiredAge).name() + "」解锁");
+        }
+    }
+
+    private GatherActionDef requireAction(String actionId) {
+        GatherActionDef action = actionId == null ? null : actionsById.get(actionId);
+        if (action == null) {
+            throw new GameCommandException(GameCommandException.Code.NOT_FOUND, "行动不存在：" + actionId);
+        }
+        return action;
+    }
+
+    private BuildingDef requireBuilding(String buildingId) {
+        return catalog.findBuilding(buildingId)
+                .orElseThrow(() -> new GameCommandException(GameCommandException.Code.NOT_FOUND,
+                        "设备不存在：" + buildingId));
+    }
+
+    private RecipeDef requireRecipe(String recipeId) {
+        RecipeDef recipe = recipeId == null ? null : recipesById.get(recipeId);
+        if (recipe == null) {
+            throw new GameCommandException(GameCommandException.Code.NOT_FOUND, "配方不存在：" + recipeId);
+        }
+        return recipe;
+    }
+
+    private MachineState requireMachine(GameState state, String machineId) {
+        return state.machines().stream().filter(machine -> machine.id().equals(machineId)).findFirst()
+                .orElseThrow(() -> new GameCommandException(GameCommandException.Code.NOT_FOUND,
+                        "设备实例不存在：" + machineId));
+    }
+
+    private static List<MachineState> replaceMachine(List<MachineState> machines, String machineId,
+                                                     MachineState replacement) {
+        List<MachineState> result = new ArrayList<>(machines.size());
+        for (MachineState machine : machines) {
+            result.add(machine.id().equals(machineId) ? replacement : machine);
+        }
+        return result;
+    }
+
+    private static GameState withMachines(GameState state, List<MachineState> machines) {
+        return new GameState(state.ageId(), state.activeActionId(), state.actionProgressMillis(),
+                state.resources(), state.lifetimeProduced(), machines, state.claimedMilestones());
+    }
+
+    private static String nextInstanceId(GameState state, String buildingId) {
+        String prefix = buildingId + "#";
+        int highest = 0;
+        for (MachineState machine : state.machines()) {
+            if (machine.id().startsWith(prefix)) {
+                try {
+                    highest = Math.max(highest, Integer.parseInt(machine.id().substring(prefix.length())));
+                } catch (NumberFormatException ignored) {
+                    // 非本引擎生成的实例 id 不参与编号计算。
+                }
+            }
+        }
+        return prefix + (highest + 1);
+    }
+
+    private static final class MachineWork {
+        private final String id;
+        private final String buildingId;
+        private final String recipeId;
+        private final boolean enabled;
+        private final RecipeDef recipe;
+        private final long duration;
+        private boolean active;
+        private long progress;
+
+        private MachineWork(MachineState state, Map<String, RecipeDef> recipesById) {
+            this.id = state.id();
+            this.buildingId = state.buildingId();
+            this.recipeId = state.recipeId();
+            this.enabled = state.enabled();
+            this.recipe = recipeId == null ? null : recipesById.get(recipeId);
+            if (recipeId != null && recipe == null) {
+                throw new IllegalStateException("状态引用了未知配方：" + recipeId);
+            }
+            if (state.active() && recipe == null) {
+                throw new IllegalStateException("设备 " + id + " 正在运行，但没有配方");
+            }
+            this.duration = recipe == null ? 0 : recipe.durationMillis();
+            this.active = state.active();
+            this.progress = state.progressMillis();
+        }
+
+        private MachineState toState() {
+            return new MachineState(id, buildingId, recipeId, enabled, active, progress);
+        }
+    }
+}

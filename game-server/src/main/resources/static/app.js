@@ -1,0 +1,1354 @@
+const appRoot = document.getElementById('app');
+const modalRoot = document.getElementById('modal-root');
+const toastEl = document.getElementById('toast');
+
+const TABS = ['actions', 'workshop', 'ages'];
+const TAB_NAMES = { actions: '采集行动', workshop: '工坊产线', ages: '时代里程碑' };
+const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+const app = {
+    catalog: null,
+    maps: null,
+    recipesByBuilding: null,
+    state: null,
+    tab: 'actions',
+    busy: false,
+    modalKind: null,
+    confirmCallback: null,
+    lastFocus: null,
+    seq: 0,
+    appliedSeq: 0,
+    receivedAt: 0,
+    offlineShownKey: null,
+    pollTimer: null,
+    toastTimer: null,
+    connected: true,
+    sidebarKey: '',
+};
+
+const compactNumber = new Intl.NumberFormat('zh-CN', {
+    notation: 'compact',
+    maximumFractionDigits: 1,
+});
+
+const GEAR_SVG = `
+<svg class="gear-svg" viewBox="0 0 64 64" aria-hidden="true">
+  <g fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round">
+    <path d="M32 9v9M32 46v9M9 32h9M46 32h9M15.7 15.7l6.4 6.4M41.9 41.9l6.4 6.4M48.3 15.7l-6.4 6.4M22.1 41.9l-6.4 6.4"/>
+    <circle cx="32" cy="32" r="12"/>
+    <circle cx="32" cy="32" r="3.2" fill="currentColor" stroke="none"/>
+  </g>
+</svg>`;
+
+// ---------------------------------------------------------------------------
+// 小工具：格式化与安全转义
+// ---------------------------------------------------------------------------
+
+function esc(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (character) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+    }[character]));
+}
+
+function fmt(value) {
+    const number = Number(value) || 0;
+    if (number >= 100000) {
+        return compactNumber.format(number);
+    }
+    return Math.floor(number).toLocaleString('zh-CN');
+}
+
+function fmtExact(value) {
+    return Math.floor(Number(value) || 0).toLocaleString('zh-CN');
+}
+
+function fmtDuration(millis) {
+    const totalSeconds = Math.max(0, Math.ceil(millis / 1000));
+    if (totalSeconds < 60) {
+        return `${totalSeconds} 秒`;
+    }
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    if (minutes < 60) {
+        return seconds ? `${minutes} 分 ${seconds} 秒` : `${minutes} 分钟`;
+    }
+    const hours = Math.floor(minutes / 60);
+    const leftMinutes = minutes % 60;
+    if (hours < 24) {
+        return leftMinutes ? `${hours} 小时 ${leftMinutes} 分` : `${hours} 小时`;
+    }
+    const days = Math.floor(hours / 24);
+    const leftHours = hours % 24;
+    return leftHours ? `${days} 天 ${leftHours} 小时` : `${days} 天`;
+}
+
+function fmtClock(epochMillis) {
+    return new Date(epochMillis).toLocaleTimeString('zh-CN', {
+        hour12: false,
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+    });
+}
+
+function progressPct(duration, progress) {
+    if (!duration) {
+        return 0;
+    }
+    return Math.max(0, Math.min(100, (progress / duration) * 100));
+}
+
+function remainingText(duration, progress) {
+    const left = duration - progress;
+    if (left <= 0) {
+        return '即将完成';
+    }
+    return `还剩 ${fmtDuration(left)}`;
+}
+
+function exactLocale(value) {
+    return Math.floor(Number(value) || 0).toLocaleString('zh-CN');
+}
+
+function scrollBehavior() {
+    return REDUCED_MOTION.matches ? 'auto' : 'smooth';
+}
+
+// ---------------------------------------------------------------------------
+// 启动、请求与时钟
+// ---------------------------------------------------------------------------
+
+async function requestJson(url, options = {}) {
+    let response;
+    try {
+        response = await fetch(url, { cache: 'no-store', ...options });
+    } catch (networkError) {
+        const error = new Error('无法连接本地服务，请确认游戏服务仍在运行');
+        error.status = 0;
+        throw error;
+    }
+    let payload = null;
+    try {
+        payload = await response.json();
+    } catch (parseError) {
+        // 非 JSON 的错误页同样按请求失败处理。
+    }
+    if (!response.ok) {
+        const error = new Error(payload?.message || `请求失败（HTTP ${response.status}）`);
+        error.status = response.status;
+        error.code = payload?.code;
+        throw error;
+    }
+    if (payload === null) {
+        throw new Error('服务器返回了无法解析的数据');
+    }
+    return payload;
+}
+
+function makeMaps(catalog) {
+    const byId = (items) => new Map(items.map((item) => [item.id, item]));
+    const recipesByBuilding = new Map();
+    for (const recipe of catalog.recipes) {
+        if (!recipesByBuilding.has(recipe.buildingId)) {
+            recipesByBuilding.set(recipe.buildingId, []);
+        }
+        recipesByBuilding.get(recipe.buildingId).push(recipe);
+    }
+    return {
+        ages: byId(catalog.ages),
+        resources: byId(catalog.resources),
+        actions: byId(catalog.actions),
+        buildings: byId(catalog.buildings),
+        recipes: byId(catalog.recipes),
+        milestones: byId(catalog.milestones),
+        recipesByBuilding,
+    };
+}
+
+function applyState(nextState) {
+    app.state = nextState;
+    app.receivedAt = performance.now();
+}
+
+function setConnection(connected, notify = false) {
+    const changed = app.connected !== connected;
+    app.connected = connected;
+    const el = document.getElementById('connection-state');
+    if (!el) {
+        return;
+    }
+    el.classList.toggle('is-error', !connected);
+    const label = document.getElementById('connection-text');
+    if (label) {
+        label.textContent = connected ? '世界运转中' : '连接中断，正在重试';
+    }
+    if (notify && changed && !connected) {
+        showToast('与本地服务的连接中断，进度会在恢复后继续同步', 'error');
+    }
+}
+
+async function boot() {
+    try {
+        const [catalog, state] = await Promise.all([
+            requestJson('/api/catalog'),
+            requestJson('/api/state'),
+        ]);
+        app.catalog = catalog;
+        app.maps = makeMaps(catalog);
+        applyState(state);
+        const requestedTab = window.location.hash.replace(/^#/, '');
+        app.tab = TABS.includes(requestedTab) ? requestedTab : 'actions';
+        buildShell();
+        setConnection(true);
+        renderAll();
+        window.setInterval(updateProgressBars, 100);
+        schedulePoll();
+    } catch (error) {
+        renderBootError(error);
+    }
+}
+
+function renderBootError(error) {
+    appRoot.innerHTML = `
+        <div class="boot-screen boot-error" role="alert">
+            <div class="boot-mark is-error" aria-hidden="true">⚙</div>
+            <p class="eyebrow">GEARBOUND IDLE</p>
+            <h1 class="boot-title">炉火没能点着</h1>
+            <p class="boot-copy">${esc(error.message || '无法读取游戏数据')}</p>
+            <button class="btn btn-primary" type="button" data-action="retry-boot">重新加载</button>
+        </div>`;
+}
+
+function schedulePoll() {
+    window.clearTimeout(app.pollTimer);
+    const delay = app.catalog?.tickMillis || 1000;
+    app.pollTimer = window.setTimeout(async () => {
+        if (document.visibilityState === 'visible') {
+            await refreshState();
+        }
+        schedulePoll();
+    }, delay);
+}
+
+async function refreshState() {
+    if (app.busy || !app.catalog) {
+        return;
+    }
+    const seq = ++app.seq;
+    try {
+        const nextState = await requestJson('/api/state');
+        if (seq < app.appliedSeq) {
+            return;
+        }
+        app.appliedSeq = seq;
+        applyState(nextState);
+        setConnection(true);
+        renderPassive();
+    } catch (error) {
+        setConnection(false, true);
+    }
+}
+
+async function sendCommand(path, body) {
+    if (app.busy) {
+        return null;
+    }
+    app.busy = true;
+    const seq = ++app.seq;
+    try {
+        const nextState = await requestJson(path, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body ?? {}),
+        });
+        if (seq > app.appliedSeq) {
+            app.appliedSeq = seq;
+            applyState(nextState);
+        }
+        setConnection(true);
+        app.busy = false;
+        renderAll();
+        return nextState;
+    } catch (error) {
+        app.busy = false;
+        if (error.status === 0) {
+            setConnection(false, true);
+        }
+        showToast(error.message || '操作失败，请稍后再试', 'error');
+        renderAll();
+        return null;
+    }
+}
+
+function showToast(message, kind = 'info') {
+    window.clearTimeout(app.toastTimer);
+    toastEl.textContent = message;
+    toastEl.className = `toast is-visible is-${kind}`;
+    const icon = kind === 'error' ? '!' : '✓';
+    toastEl.dataset.icon = icon;
+    app.toastTimer = window.setTimeout(() => {
+        toastEl.classList.remove('is-visible');
+    }, 4200);
+}
+
+// ---------------------------------------------------------------------------
+// 应用外壳
+// ---------------------------------------------------------------------------
+
+function buildShell() {
+    const cap = fmtDuration(app.catalog.offlineCapSeconds * 1000);
+    appRoot.innerHTML = `
+        <div class="app-shell">
+            <aside class="sidebar" aria-label="游戏导航">
+                <div class="brand">
+                    <div class="brand-mark">${GEAR_SVG}</div>
+                    <div class="brand-copy">
+                        <span class="brand-kicker">GEARBOUND IDLE</span>
+                        <h1>齿轮长阶</h1>
+                    </div>
+                </div>
+                <button class="age-card" type="button" data-tab="ages" id="sidebar-age" aria-label="查看当前时代与下一个时代"></button>
+                <nav class="main-nav" aria-label="主导航">
+                    <button type="button" class="nav-item" data-tab="actions" data-nav="actions">
+                        <span class="nav-icon" aria-hidden="true">🪓</span>
+                        <span class="nav-copy"><span>采集行动</span><small>手工获取原料</small></span>
+                        <kbd>1</kbd>
+                    </button>
+                    <button type="button" class="nav-item" data-tab="workshop" data-nav="workshop">
+                        <span class="nav-icon" aria-hidden="true">🏭</span>
+                        <span class="nav-copy"><span>工坊产线</span><small>建造与配方</small></span>
+                        <kbd>2</kbd>
+                    </button>
+                    <button type="button" class="nav-item" data-tab="ages" data-nav="ages">
+                        <span class="nav-icon" aria-hidden="true">🚩</span>
+                        <span class="nav-copy"><span>时代里程碑</span><small>推进工业篇章</small></span>
+                        <kbd>3</kbd>
+                    </button>
+                </nav>
+                <div class="sidebar-spacer"></div>
+                <div class="idle-note">
+                    <span class="idle-note-label">挂机规则</span>
+                    <p>行动和设备会自动循环，不用逐次领取。离开后按最后一次同步起算，结算上限 ${esc(cap)}。</p>
+                </div>
+                <div class="sidebar-footer">
+                    <span>v0.1.0 · 框架原型</span>
+                    <span>steam-age/1</span>
+                </div>
+            </aside>
+            <header class="topbar" aria-label="运行状态">
+                <div class="topbar-left">
+                    <span class="status-pill" id="connection-state">
+                        <span class="status-dot" aria-hidden="true"></span>
+                        <span id="connection-text">世界运转中</span>
+                    </span>
+                    <span class="topbar-meta" id="topbar-meta"></span>
+                </div>
+                <div class="topbar-right">
+                    <span class="sync-text" id="sync-time"></span>
+                    <button class="help-button" type="button" data-action="show-help">玩法说明</button>
+                </div>
+            </header>
+            <main id="main" class="main" tabindex="-1"></main>
+            <aside id="right-rail" class="right-rail" aria-label="当前活动与材料库"></aside>
+        </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// 通用读取
+// ---------------------------------------------------------------------------
+
+function ageOf(id) {
+    return app.maps.ages.get(id);
+}
+
+function currentAge() {
+    return ageOf(app.state.ageId);
+}
+
+function isUnlocked(requiredAge) {
+    return ageOf(requiredAge).order <= currentAge().order;
+}
+
+function nextAge() {
+    return app.catalog.ages.find((age) => age.order > currentAge().order) ?? null;
+}
+
+function stock(resourceId) {
+    return Number(app.state.resources[resourceId] || 0);
+}
+
+function produced(resourceId) {
+    return Number(app.state.lifetimeProduced[resourceId] || 0);
+}
+
+function machineById(machineId) {
+    return app.state.machines.find((machine) => machine.id === machineId);
+}
+
+function countBuildings(buildingId) {
+    return app.state.machines.filter((machine) => machine.buildingId === buildingId).length;
+}
+
+function canAfford(cost) {
+    return Object.entries(cost).every(([id, need]) => stock(id) >= need);
+}
+
+function amountChips(amounts) {
+    const entries = Object.entries(amounts || {});
+    if (entries.length === 0) {
+        return '<span class="io-chip io-none">无需原料</span>';
+    }
+    return entries.map(([id, amount]) => {
+        const resource = app.maps.resources.get(id);
+        return `<span class="io-chip" title="${esc(resource?.description || '')}">
+            <span aria-hidden="true">${resource?.icon || '•'}</span>
+            <span>${esc(resource?.name || id)}</span>
+            <b>×${amount}</b>
+        </span>`;
+    }).join('');
+}
+
+function costChips(cost) {
+    return Object.entries(cost).map(([id, need]) => {
+        const resource = app.maps.resources.get(id);
+        const have = stock(id);
+        return `<span class="cost-chip ${have >= need ? '' : 'is-short'}" title="${esc(resource?.name || id)}：已有 ${exactLocale(have)}，需要 ${exactLocale(need)}">
+            <span aria-hidden="true">${resource?.icon || '•'}</span>
+            <span>${esc(resource?.name || id)}</span>
+            <strong>${fmt(have)} / ${need}</strong>
+        </span>`;
+    }).join('');
+}
+
+function recipeFlow(recipe) {
+    return `<div class="recipe-flow">
+        <div class="io-group">${amountChips(recipe.inputs)}</div>
+        <span class="flow-arrow" aria-hidden="true">→</span>
+        <div class="io-group">${amountChips(recipe.outputs)}</div>
+        <span class="cycle-time">${esc(fmtDuration(recipe.durationMillis))}</span>
+    </div>`;
+}
+
+function requirementDetails(requirement) {
+    let label;
+    let icon;
+    let name;
+    let current;
+    if (requirement.type === 'haveResource') {
+        const resource = app.maps.resources.get(requirement.resourceId);
+        label = '持有';
+        icon = resource?.icon || '•';
+        name = resource?.name || requirement.resourceId;
+        current = stock(requirement.resourceId);
+    } else if (requirement.type === 'lifetimeProduced') {
+        const resource = app.maps.resources.get(requirement.resourceId);
+        label = '累计产出';
+        icon = resource?.icon || '•';
+        name = resource?.name || requirement.resourceId;
+        current = produced(requirement.resourceId);
+    } else {
+        const building = app.maps.buildings.get(requirement.buildingId);
+        label = '建成';
+        icon = building?.icon || '•';
+        name = building?.name || requirement.buildingId;
+        current = countBuildings(requirement.buildingId);
+    }
+    return {
+        label,
+        icon,
+        name,
+        current,
+        target: requirement.amount,
+        ok: current >= requirement.amount,
+        pct: Math.min(100, (current / requirement.amount) * 100),
+    };
+}
+
+function requirementRowHtml(requirement, compact = false) {
+    const data = requirementDetails(requirement);
+    return `<div class="req-row ${data.ok ? 'is-done' : ''} ${compact ? 'is-compact' : ''}">
+        <div class="req-top">
+            <span class="req-label"><i class="req-mark" aria-hidden="true">${data.ok ? '✓' : '○'}</i>${data.label}
+                <span class="req-entity"><span aria-hidden="true">${data.icon}</span>${esc(data.name)}</span>
+                <b>${fmt(data.current)} / ${data.target}</b></span>
+            <span class="req-percent">${Math.round(data.pct)}%</span>
+        </div>
+        <div class="mini-meter" aria-hidden="true"><span style="width:${data.pct.toFixed(1)}%"></span></div>
+    </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// 主视图：采集、工坊、时代
+// ---------------------------------------------------------------------------
+
+function viewHead(eyebrow, title, lede, summaryLabel, summaryValue, summarySuffix) {
+    return `<section class="view-head">
+        <div class="view-heading">
+            <p class="eyebrow">${esc(eyebrow)}</p>
+            <h2>${esc(title)}</h2>
+            <p class="lede">${esc(lede)}</p>
+        </div>
+        <div class="view-summary" aria-label="${esc(summaryLabel)}">
+            <span class="summary-label">${esc(summaryLabel)}</span>
+            <strong>${esc(summaryValue)}<small>${esc(summarySuffix || '')}</small></strong>
+        </div>
+    </section>`;
+}
+
+function actionsView() {
+    const actions = app.catalog.actions;
+    const unlockedCount = actions.filter((action) => isUnlocked(action.requiredAge)).length;
+    const hasAnyProgress = Boolean(
+        app.state.activeActionId
+        || app.state.machines.length
+        || Object.keys(app.state.resources).length
+        || app.state.claimedMilestones.length
+    );
+    let html = viewHead('手工阶段', '采集行动',
+        '选一项行动持续采集。手工一次只做一件事，机器建好后会自动加工。',
+        '已解锁行动', String(unlockedCount), ` / ${actions.length}`);
+    if (!hasAnyProgress) {
+        html += onboardingHtml();
+    }
+    html += `<div class="section-bar">
+        <h3>可执行行动</h3>
+        <span>同一时间只进行一项 · 切换会清空当前进度</span>
+    </div>
+    <div class="action-grid">${actions.map(actionCardHtml).join('')}</div>
+    <div class="tip-strip">
+        <span class="tip-mark">提示</span>
+        <p>先选「伐木」和「采石」攒够材料，再到<button class="inline-link" type="button" data-tab="workshop">工坊产线</button>建造炭窑。设备会自动运行，离线时也按同一套时钟结算。</p>
+    </div>`;
+    return html;
+}
+
+function onboardingHtml() {
+    return `<section class="onboarding" aria-label="起步指引">
+        <div class="onboarding-lead">
+            <p class="eyebrow">起步指引</p>
+            <h3>先让双手动起来</h3>
+            <p>无需反复点击。选好行动，它就会一直采集到你把双手交给机器。</p>
+        </div>
+        <ol class="onboarding-steps">
+            <li><span class="step-number">01</span><div><strong>选择采集行动</strong><span>原木、石块与矿石都来自手工行动。</span></div></li>
+            <li><span class="step-number">02</span><div><strong>建起第一座炭窑</strong><span>用木炭冶炼金属，再把青铜锭锻成零件。</span></div></li>
+            <li><span class="step-number">03</span><div><strong>翻开青铜与蒸汽篇</strong><span>完成里程碑并领取，逐步解锁下一时代。</span></div></li>
+        </ol>
+    </section>`;
+}
+
+function actionCardHtml(action) {
+    const unlocked = isUnlocked(action.requiredAge);
+    const active = app.state.activeActionId === action.id;
+    const requiredAge = ageOf(action.requiredAge);
+    const pct = active ? progressPct(action.durationMillis, app.state.actionProgressMillis) : 0;
+    let footer;
+    if (active) {
+        footer = `<div class="meter" aria-label="当前行动进度">
+                <span class="meter-fill" data-progress-kind="action" style="width:${pct.toFixed(2)}%"></span>
+            </div>
+            <div class="meter-caption">
+                <span>正在采集 · 自动循环</span>
+                <span data-remaining-kind="action">${esc(remainingText(action.durationMillis, app.state.actionProgressMillis))}</span>
+            </div>`;
+    } else if (unlocked) {
+        footer = `<button class="btn btn-primary btn-block" type="button" data-action="select-action" data-id="${esc(action.id)}">开始${esc(action.name)}</button>`;
+    } else {
+        footer = `<div class="locked-note"><span>未解锁</span>进入「${esc(requiredAge.name)}」后开放</div>`;
+    }
+    return `<article class="action-card age-${esc(action.requiredAge)} ${active ? 'is-active' : ''} ${unlocked ? '' : 'is-locked'}">
+        <div class="card-top">
+            <div class="emoji-tile ${active ? 'is-glowing' : ''}" aria-hidden="true">${action.icon}</div>
+            <div class="card-title">
+                <div class="title-line">
+                    <h3>${esc(action.name)}</h3>
+                    ${active ? '<span class="tag tag-live"><i></i>进行中</span>' : ''}
+                    ${!unlocked ? '<span class="tag">未解锁</span>' : ''}
+                </div>
+                <p class="card-desc">${esc(action.description)}</p>
+            </div>
+        </div>
+        <div class="yield-row">
+            <span class="yield-label">每次收获</span>
+            <div class="io-group">${amountChips(action.outputs)}</div>
+            <span class="cycle-time">${esc(fmtDuration(action.durationMillis))}</span>
+        </div>
+        <div class="card-footer">${footer}</div>
+    </article>`;
+}
+
+function workshopView() {
+    const buildings = app.catalog.buildings;
+    const unlockedBuildings = buildings.filter((building) => isUnlocked(building.requiredAge));
+    const lockedBuildings = buildings.filter((building) => !isUnlocked(building.requiredAge));
+    const futureAges = [...new Set(lockedBuildings.map((building) => ageOf(building.requiredAge).name))].join('、');
+    const futureBlock = lockedBuildings.length
+        ? `<details class="future-buildings">
+                <summary>
+                    <span class="future-fold-mark">后续时代</span>
+                    <span class="future-fold-copy">还有 ${lockedBuildings.length} 台设备<small>${esc(futureAges)}解锁 · 点击展开</small></span>
+                    <span class="future-fold-chevron" aria-hidden="true">⌄</span>
+                </summary>
+                <div class="future-building-list">${lockedBuildings.map(buildingCardHtml).join('')}</div>
+            </details>`
+        : '';
+    return viewHead('机器接替双手', '工坊产线',
+        '建好的设备按已选配方自动循环。原料不足时它只会待机，不会消耗不存在的材料。',
+        '已解锁设备', String(unlockedBuildings.length), ` / ${buildings.length}`)
+        + `<div class="section-bar">
+            <h3>生产设备</h3>
+            <span>${app.state.machines.length} 台已建成 · 最多可建 ${buildings.reduce((sum, building) => sum + building.maxCount, 0)} 台</span>
+        </div>
+        <div class="hint-strip">
+            <span class="hint-mark">规则</span>
+            <p>所有设备共享材料库。多台设备争用同一种原料时，按建造顺序分配；切换配方或暂停后继续，都不会退回已投入的原料。</p>
+        </div>
+        <div class="building-list">${unlockedBuildings.map(buildingCardHtml).join('')}</div>
+        ${futureBlock}`;
+}
+
+function buildingCardHtml(building) {
+    const unlocked = isUnlocked(building.requiredAge);
+    const requiredAge = ageOf(building.requiredAge);
+    const instances = app.state.machines.filter((machine) => machine.buildingId === building.id);
+    const count = instances.length;
+    const maxed = count >= building.maxCount;
+    const affordable = canAfford(building.cost);
+    const recipeDefs = app.maps.recipesByBuilding.get(building.id) || [];
+    const hasRecipes = recipeDefs.length > 0;
+
+    let buttonLabel;
+    if (!unlocked) {
+        buttonLabel = `进入「${requiredAge.name}」后解锁`;
+    } else if (maxed) {
+        buttonLabel = '已达上限';
+    } else if (!affordable) {
+        buttonLabel = '材料不足';
+    } else {
+        buttonLabel = count > 0 ? `再建一台 · ${count + 1}/${building.maxCount}` : '建造';
+    }
+    const disabled = !unlocked || maxed || !affordable;
+    const instancesHtml = instances.length
+        ? instances.map((machine, index) => machineRowHtml(machine, index + 1, building)).join('')
+        : `<p class="empty-instances">尚未建造。${hasRecipes ? '建好后会按所选配方自动循环。' : '它是当前版本的时代建筑。'}</p>`;
+
+    return `<article class="building-card age-${esc(building.requiredAge)} ${unlocked ? '' : 'is-locked'}">
+        <div class="building-head">
+            <div class="emoji-tile emoji-tile-large" aria-hidden="true">${building.icon}</div>
+            <div class="building-copy">
+                <div class="title-line">
+                    <h3>${esc(building.name)}</h3>
+                    <span class="count-badge">${count} / ${building.maxCount}</span>
+                    ${!hasRecipes ? '<span class="tag tag-milestone">时代建筑</span>' : ''}
+                    ${!unlocked ? '<span class="tag">未解锁</span>' : ''}
+                </div>
+                <p class="building-desc">${esc(building.description)}</p>
+            </div>
+        </div>
+        <div class="build-strip">
+            <div class="costs">
+                <span class="costs-label">建造材料</span>
+                <div class="cost-list">${costChips(building.cost)}</div>
+            </div>
+            <button class="btn ${disabled ? '' : 'btn-primary'} btn-build" type="button"
+                    data-action="build" data-id="${esc(building.id)}" ${disabled ? 'disabled' : ''}>
+                ${esc(buttonLabel)}
+            </button>
+        </div>
+        <div class="instances">${instancesHtml}</div>
+    </article>`;
+}
+
+function machineRowHtml(machine, index, building) {
+    const recipeDefs = app.maps.recipesByBuilding.get(building.id) || [];
+    const recipe = machine.recipeId ? app.maps.recipes.get(machine.recipeId) : null;
+    if (recipeDefs.length === 0) {
+        return `<div class="machine-row milestone-machine">
+            <div class="machine-head">
+                <span class="instance-name"><span class="instance-index">#${index}</span>${esc(building.name)}</span>
+                <span class="status-tag is-sealed"><i></i>已落成</span>
+            </div>
+            <p class="milestone-machine-copy">时代建筑已落成。前往「时代里程碑」翻开新篇章。</p>
+        </div>`;
+    }
+
+    const available = recipeDefs.filter((item) => isUnlocked(item.requiredAge));
+    let statusClass = 'is-waiting';
+    let statusLabel = '待机';
+    if (!machine.enabled) {
+        statusClass = 'is-paused';
+        statusLabel = '已暂停';
+    } else if (machine.active) {
+        statusClass = 'is-running';
+        statusLabel = '运转中';
+    } else if (!recipe) {
+        statusLabel = '未选配方';
+    }
+
+    let recipeControl;
+    if (available.length > 1) {
+        recipeControl = `<select class="recipe-select" data-machine-recipe="${esc(machine.id)}" aria-label="${esc(building.name)} #${index} 的配方">
+            ${available.map((item) => `<option value="${esc(item.id)}" ${item.id === machine.recipeId ? 'selected' : ''}>${esc(item.name)}</option>`).join('')}
+        </select>`;
+    } else if (recipe) {
+        recipeControl = `<span class="recipe-fixed">${esc(recipe.name)}</span>`;
+    } else {
+        recipeControl = '<span class="recipe-fixed is-warning">当前时代尚无可用配方</span>';
+    }
+
+    const pct = recipe && machine.active ? progressPct(recipe.durationMillis, machine.progressMillis) : 0;
+    const meter = recipe && machine.active
+        ? `<div class="meter meter-machine ${machine.enabled ? '' : 'is-paused'}" aria-label="设备周期进度">
+                <span class="meter-fill" data-progress-kind="machine" data-machine-id="${esc(machine.id)}" style="width:${pct.toFixed(2)}%"></span>
+            </div>
+            <div class="meter-caption">
+                <span>${machine.enabled ? '本轮进行中' : '本轮已暂停'}</span>
+                <span data-remaining-kind="machine" data-machine-id="${esc(machine.id)}">${esc(remainingText(recipe.durationMillis, machine.progressMillis))}</span>
+            </div>`
+        : '';
+
+    return `<div class="machine-row ${statusClass}">
+        <div class="machine-head">
+            <span class="instance-name"><span class="instance-index">#${index}</span>${esc(building.name)} <small>${esc(machine.id)}</small></span>
+            <div class="machine-actions">
+                <span class="status-tag ${statusClass}"><i></i>${statusLabel}</span>
+                <button class="btn btn-small btn-quiet" type="button" data-action="toggle-machine" data-id="${esc(machine.id)}">
+                    ${machine.enabled ? '暂停' : '继续'}
+                </button>
+            </div>
+        </div>
+        <div class="machine-recipe-line">
+            ${recipeControl}
+            ${recipe ? recipeFlow(recipe) : ''}
+        </div>
+        ${meter}
+    </div>`;
+}
+
+function agesView() {
+    const shownMilestones = app.catalog.milestones.filter((milestone) =>
+        isUnlocked(milestone.requiredAge) || app.state.claimedMilestones.includes(milestone.id));
+    const current = currentAge();
+    return viewHead('把手工交给机器', '时代里程碑',
+        '每个时代都需要一座标志性的造物来确认。条件达成后由你亲手翻开下一篇。',
+        '当前篇章', `第 ${current.order + 1} 章`, ` · ${current.name}`)
+        + `<div class="section-bar">
+            <h3>时代长阶</h3>
+            <span>当前：${esc(current.name)} · 后续篇章 ${app.catalog.ages.length - current.order - 1} 个</span>
+        </div>
+        <div class="age-timeline">${app.catalog.ages.map(ageTimelineHtml).join('')}</div>
+        <div class="section-bar section-gap">
+            <h3>当前可见里程碑</h3>
+            <span>达成后手动领取 · 领取会立即改变时代与解锁</span>
+        </div>
+        <div class="milestone-list">${shownMilestones.map(milestoneCardHtml).join('')}</div>
+        <div class="tip-strip">
+            <span class="tip-mark">后续</span>
+            <p>当前内容包到蒸汽时代为止。下一时代只需追加一个内容包（时代、资源、设备、配方、里程碑），就能沿用既有存档与界面，无需改动引擎。</p>
+        </div>`;
+}
+
+function ageTimelineHtml(age) {
+    const current = currentAge();
+    const status = age.order < current.order ? 'past' : age.order === current.order ? 'current' : 'future';
+    const statusLabel = status === 'past' ? '已完成' : status === 'current' ? '当前时代' : '尚未抵达';
+    const unlockedThings = [
+        ...app.catalog.actions.filter((action) => action.requiredAge === age.id)
+            .map((action) => ({ icon: action.icon, name: action.name })),
+        ...app.catalog.buildings.filter((building) => building.requiredAge === age.id)
+            .map((building) => ({ icon: building.icon, name: building.name })),
+    ];
+    const recipeCount = app.catalog.recipes.filter((recipe) => recipe.requiredAge === age.id).length;
+    const chips = unlockedThings.map((thing) =>
+        `<span class="unlock-chip"><span aria-hidden="true">${thing.icon}</span>${esc(thing.name)}</span>`).join('')
+        + (recipeCount ? `<span class="unlock-chip unlock-count">新配方 ×${recipeCount}</span>` : '');
+    return `<article class="age-step age-${esc(age.id)} is-${status}">
+        <div class="age-node" aria-hidden="true">${status === 'past' ? '✓' : age.icon}</div>
+        <div class="age-body">
+            <div class="age-meta">
+                <span class="eyebrow">第 ${age.order + 1} 章</span>
+                <span class="age-state is-${status}">${statusLabel}</span>
+            </div>
+            <h3><span aria-hidden="true">${age.icon}</span> ${esc(age.name)}</h3>
+            <p>${esc(age.summary)}</p>
+            ${chips ? `<div class="unlock-line"><span class="unlock-label">解锁</span><div class="unlock-chips">${chips}</div></div>` : ''}
+        </div>
+    </article>`;
+}
+
+function milestoneCardHtml(milestone) {
+    const claimed = app.state.claimedMilestones.includes(milestone.id);
+    const complete = milestone.requirements.every((requirement) => requirementDetails(requirement).ok);
+    const status = claimed ? 'claimed' : complete ? 'ready' : 'active';
+    const target = milestone.advancesToAge ? ageOf(milestone.advancesToAge) : null;
+    let actionHtml;
+    if (claimed) {
+        actionHtml = '<span class="claimed-mark"><span aria-hidden="true">✓</span> 已领取</span>';
+    } else if (complete) {
+        actionHtml = `<button class="btn btn-primary" type="button" data-action="claim-milestone" data-id="${esc(milestone.id)}">
+            ${target ? `迈入${esc(target.name)}` : '领取里程碑'}
+        </button>`;
+    } else {
+        actionHtml = '<button class="btn" type="button" disabled>尚未达成</button>';
+    }
+    return `<article class="milestone-card is-${status} ${target ? `age-${esc(target.id)}` : ''}">
+        <div class="milestone-head">
+            <div class="emoji-tile" aria-hidden="true">${milestone.icon}</div>
+            <div class="milestone-copy">
+                <div class="title-line">
+                    <h3>${esc(milestone.name)}</h3>
+                    <span class="tag tag-${status}">${claimed ? '已领取' : complete ? '条件达成' : '进行中'}</span>
+                </div>
+                <p>${esc(milestone.description)}</p>
+            </div>
+        </div>
+        <div class="requirements">${milestone.requirements.map((requirement) => requirementRowHtml(requirement)).join('')}</div>
+        <div class="milestone-foot">
+            <span class="milestone-target">${target ? `推进至「${esc(target.name)}」` : '篇章目标 · 不改变当前时代'}</span>
+            ${actionHtml}
+        </div>
+    </article>`;
+}
+
+// ---------------------------------------------------------------------------
+// 右侧栏：当前焦点、材料库、下一目标
+// ---------------------------------------------------------------------------
+
+function renderSidebar() {
+    const age = currentAge();
+    const key = `${age.id}|${app.tab}|${app.state.claimedMilestones.length}`;
+    for (const button of appRoot.querySelectorAll('.nav-item')) {
+        const active = button.dataset.nav === app.tab;
+        button.classList.toggle('is-active', active);
+        if (active) {
+            button.setAttribute('aria-current', 'page');
+        } else {
+            button.removeAttribute('aria-current');
+        }
+    }
+    if (key === app.sidebarKey) {
+        return;
+    }
+    app.sidebarKey = key;
+    const ageBox = document.getElementById('sidebar-age');
+    if (ageBox) {
+        ageBox.innerHTML = `
+            <span class="age-card-icon" aria-hidden="true">${age.icon}</span>
+            <span class="age-card-copy">
+                <small>当前时代 · 第 ${age.order + 1} 章</small>
+                <strong>${esc(age.name)}</strong>
+                <em>查看时代目标 →</em>
+            </span>`;
+    }
+}
+
+function renderTopbar() {
+    const meta = document.getElementById('topbar-meta');
+    if (meta) {
+        const cap = fmtDuration(app.catalog.offlineCapSeconds * 1000);
+        meta.textContent = `挂机效率 100% · 离线上限 ${cap}`;
+    }
+    const sync = document.getElementById('sync-time');
+    if (sync) {
+        sync.textContent = `同步于 ${fmtClock(app.state.serverTimeEpochMillis)}`;
+    }
+}
+
+function renderRail(force = true) {
+    const rail = document.getElementById('right-rail');
+    if (!rail) {
+        return;
+    }
+    if (!force && document.activeElement && rail.contains(document.activeElement)) {
+        return;
+    }
+    rail.innerHTML = railHtml();
+}
+
+function railHtml() {
+    return focusCardHtml() + bankCardHtml() + goalCardHtml();
+}
+
+function focusCardHtml() {
+    const action = app.state.activeActionId ? app.maps.actions.get(app.state.activeActionId) : null;
+    let focus;
+    if (action) {
+        const pct = progressPct(action.durationMillis, app.state.actionProgressMillis);
+        focus = `<div class="focus-main">
+                <div class="emoji-tile" aria-hidden="true">${action.icon}</div>
+                <div class="focus-copy">
+                    <h3>${esc(action.name)}</h3>
+                    <p>每次获得 <span class="focus-yield">${amountChips(action.outputs)}</span></p>
+                </div>
+            </div>
+            <div class="meter" aria-label="手工行动进度">
+                <span class="meter-fill" data-progress-kind="action" style="width:${pct.toFixed(2)}%"></span>
+            </div>
+            <div class="meter-caption">
+                <span>下一轮收获</span>
+                <span data-remaining-kind="action">${esc(remainingText(action.durationMillis, app.state.actionProgressMillis))}</span>
+            </div>`;
+    } else {
+        focus = `<p class="empty-focus">还没有选择手工行动。先让双手动起来，第一炉炭火才有原料。</p>
+            <button class="btn btn-primary btn-small" type="button" data-tab="actions">去选择行动</button>`;
+    }
+    const running = app.state.machines.filter((machine) => machine.enabled && machine.active).length;
+    const paused = app.state.machines.filter((machine) => !machine.enabled).length;
+    const summary = app.state.machines.length === 0
+        ? '尚未建厂'
+        : `${running} 台运转中${paused ? ` · ${paused} 台暂停` : ''}`;
+    return `<section class="rail-card focus-card">
+        <div class="rail-head">
+            <span class="eyebrow">此刻</span>
+            <span class="live-chip"><i></i>LIVE</span>
+        </div>
+        ${focus}
+        <div class="focus-foot">
+            <span>设备</span>
+            <strong>${summary}</strong>
+        </div>
+    </section>`;
+}
+
+function bankCardHtml() {
+    const resources = app.catalog.resources;
+    const owned = resources.filter((resource) => stock(resource.id) > 0).length;
+    const items = resources.map((resource) => {
+        const amount = stock(resource.id);
+        const total = produced(resource.id);
+        const tip = `${resource.name}：${resource.description} 库存 ${exactLocale(amount)}，累计产出 ${exactLocale(total)}。`;
+        return `<div class="bank-item ${amount === 0 ? 'is-empty' : ''}" title="${esc(tip)}">
+            <span class="bank-emoji" aria-hidden="true">${resource.icon}</span>
+            <span class="bank-name">${esc(resource.name)}</span>
+            <span class="bank-count">${fmt(amount)}</span>
+        </div>`;
+    }).join('');
+    return `<section class="rail-card bank-card">
+        <div class="rail-head">
+            <span class="eyebrow">材料库</span>
+            <span class="rail-note">${owned} / ${resources.length} 种入库</span>
+        </div>
+        <div class="bank-grid">${items}</div>
+    </section>`;
+}
+
+function goalCardHtml() {
+    const next = nextAge();
+    let goal;
+    let hint;
+    if (next) {
+        goal = app.catalog.milestones.find((milestone) => milestone.advancesToAge === next.id) ?? null;
+        hint = `下一站 · 第 ${next.order + 1} 章`;
+    } else {
+        goal = app.catalog.milestones.find((milestone) =>
+            !app.state.claimedMilestones.includes(milestone.id) && milestone.requiredAge === app.state.ageId) ?? null;
+        hint = '当前版本 · 终章目标';
+    }
+    if (!goal) {
+        return `<section class="rail-card goal-card">
+            <div class="rail-head"><span class="eyebrow">${hint}</span></div>
+            <div class="goal-done">
+                <span class="goal-done-mark" aria-hidden="true">✦</span>
+                <div><h3>这一段路已走完</h3><p>蒸汽时代已经抵达。后续工业篇章等待新的内容包。</p></div>
+            </div>
+            <button class="link-btn goal-link" type="button" data-tab="ages">回看时代长阶 →</button>
+        </section>`;
+    }
+    const requirements = goal.requirements.map((requirement) => requirementRowHtml(requirement, true)).join('');
+    const target = goal.advancesToAge ? ageOf(goal.advancesToAge) : null;
+    return `<section class="rail-card goal-card ${target ? `age-${esc(target.id)}` : ''}">
+        <div class="rail-head">
+            <span class="eyebrow">${hint}</span>
+            ${target ? `<span class="goal-age-icon" aria-hidden="true">${target.icon}</span>` : ''}
+        </div>
+        <h3 class="goal-title">${esc(goal.name)}${target ? ` <span>→ ${esc(target.name)}</span>` : ''}</h3>
+        <p class="goal-desc">${esc(goal.description)}</p>
+        <div class="goal-reqs">${requirements}</div>
+        <button class="link-btn goal-link" type="button" data-tab="ages">查看时代里程碑 →</button>
+    </section>`;
+}
+
+// ---------------------------------------------------------------------------
+// 渲染入口与进度插值
+// ---------------------------------------------------------------------------
+
+function renderMain() {
+    const main = document.getElementById('main');
+    if (!main) {
+        return;
+    }
+    if (app.tab === 'workshop') {
+        main.innerHTML = workshopView();
+    } else if (app.tab === 'ages') {
+        main.innerHTML = agesView();
+    } else {
+        main.innerHTML = actionsView();
+    }
+    main.dataset.view = app.tab;
+}
+
+function renderAll() {
+    if (!app.state) {
+        return;
+    }
+    renderSidebar();
+    renderTopbar();
+    renderMain();
+    renderRail(true);
+    syncModalWithState();
+    updateProgressBars();
+}
+
+function canRefreshMainDuringPoll() {
+    if (app.busy || app.modalKind) {
+        return false;
+    }
+    const active = document.activeElement;
+    const main = document.getElementById('main');
+    // main 自身获得焦点（切换页面后的可访问性处理）不算用户正在操作表单，仍应刷新。
+    return !(active && active !== document.body && active !== main && main && main.contains(active));
+}
+
+function renderPassive() {
+    if (!app.state) {
+        return;
+    }
+    renderSidebar();
+    renderTopbar();
+    renderRail(false);
+    syncModalWithState();
+    if (canRefreshMainDuringPoll()) {
+        renderMain();
+    }
+    updateProgressBars();
+}
+
+function updateProgressBars() {
+    if (!app.state || !app.maps) {
+        return;
+    }
+    const elapsed = Math.max(0, performance.now() - app.receivedAt);
+    const state = app.state;
+    const action = state.activeActionId ? app.maps.actions.get(state.activeActionId) : null;
+    const actionProgress = action ? state.actionProgressMillis + elapsed : 0;
+    const actionPct = action ? progressPct(action.durationMillis, actionProgress) : 0;
+    const machinePct = new Map();
+    const machineRemaining = new Map();
+    for (const machine of state.machines) {
+        if (!machine.active || !machine.recipeId) {
+            continue;
+        }
+        const recipe = app.maps.recipes.get(machine.recipeId);
+        if (!recipe) {
+            continue;
+        }
+        const progress = machine.enabled ? machine.progressMillis + elapsed : machine.progressMillis;
+        machinePct.set(machine.id, progressPct(recipe.durationMillis, progress));
+        machineRemaining.set(machine.id, remainingText(recipe.durationMillis, progress));
+    }
+    for (const el of document.querySelectorAll('[data-progress-kind="action"]')) {
+        el.style.width = `${actionPct.toFixed(2)}%`;
+    }
+    for (const el of document.querySelectorAll('[data-remaining-kind="action"]')) {
+        if (action) {
+            el.textContent = remainingText(action.durationMillis, actionProgress);
+        }
+    }
+    for (const el of document.querySelectorAll('[data-progress-kind="machine"]')) {
+        const pct = machinePct.get(el.dataset.machineId);
+        if (pct !== undefined) {
+            el.style.width = `${pct.toFixed(2)}%`;
+        }
+    }
+    for (const el of document.querySelectorAll('[data-remaining-kind="machine"]')) {
+        const text = machineRemaining.get(el.dataset.machineId);
+        if (text !== undefined) {
+            el.textContent = text;
+        }
+    }
+}
+
+function setTab(tab) {
+    if (!TABS.includes(tab) || app.tab === tab) {
+        return;
+    }
+    app.tab = tab;
+    window.history.replaceState(null, '', `#${tab}`);
+    renderSidebar();
+    renderMain();
+    updateProgressBars();
+    window.scrollTo({ top: 0, behavior: scrollBehavior() });
+    document.getElementById('main')?.focus({ preventScroll: true });
+}
+
+// ---------------------------------------------------------------------------
+// 弹窗：离线报告、确认、玩法说明
+// ---------------------------------------------------------------------------
+
+function offlineModalHtml(report) {
+    const gains = app.catalog.resources
+        .filter((resource) => Number(report.gains[resource.id] || 0) > 0)
+        .map((resource) => ({ resource, amount: Number(report.gains[resource.id]) }));
+    const extra = Object.entries(report.gains)
+        .filter(([id, amount]) => Number(amount) > 0 && !app.maps.resources.has(id));
+    for (const [id, amount] of extra) {
+        gains.push({ resource: { id, name: id, icon: '•' }, amount: Number(amount) });
+    }
+    const gainsHtml = gains.length
+        ? `<div class="offline-gains-list">${gains.map(({ resource, amount }) =>
+            `<div class="gain-tile"><span class="gain-icon" aria-hidden="true">${resource.icon}</span>
+                <span class="gain-name">${esc(resource.name)}</span>
+                <strong>+${fmt(amount)}</strong></div>`).join('')}</div>`
+        : '<p class="no-gains">这一轮没有新增物资；可能是还没有启用行动与设备，或者设备缺少原料而待机。</p>';
+    const capped = report.capped
+        ? `<div class="notice notice-warn">
+                <span class="notice-icon" aria-hidden="true">⌛</span>
+                <div><strong>已触及离线结算上限</strong>
+                    <p>离开 ${esc(fmtDuration(report.awayMillis))}，实际计入 ${esc(fmtDuration(report.creditedMillis))}；超出上限的 ${esc(fmtDuration(report.skippedMillis))} 没有计入产出。</p>
+                </div>
+            </div>`
+        : '';
+    return `<div class="modal-backdrop" data-modal-backdrop>
+        <section class="modal-card offline-card" role="dialog" aria-modal="true" aria-labelledby="offline-title" tabindex="-1">
+            <div class="offline-moon" aria-hidden="true">🌙</div>
+            <p class="eyebrow">欢迎回来</p>
+            <h2 id="offline-title">炉火没有熄灭</h2>
+            <p class="modal-lede">你离开了 <strong>${esc(fmtDuration(report.awayMillis))}</strong>。期间，手工行动与设备仍按 100% 效率运转，已结算 <strong>${esc(fmtDuration(report.creditedMillis))}</strong>。</p>
+            ${capped}
+            <div class="offline-gains">
+                <div class="offline-gains-head"><span>入库物资</span><small>本次离线结算的新增</small></div>
+                ${gainsHtml}
+            </div>
+            <button class="btn btn-primary btn-wide" type="button" data-action="ack-offline" data-autofocus>收下物资，继续挂机</button>
+        </section>
+    </div>`;
+}
+
+function helpModalHtml() {
+    const cap = fmtDuration(app.catalog.offlineCapSeconds * 1000);
+    return `<div class="modal-backdrop" data-modal-backdrop>
+        <section class="modal-card help-card" role="dialog" aria-modal="true" aria-labelledby="help-title" tabindex="-1">
+            <button class="modal-close" type="button" data-action="close-modal" aria-label="关闭玩法说明">×</button>
+            <p class="eyebrow">玩法说明</p>
+            <h2 id="help-title">把双手交给机器</h2>
+            <div class="help-grid">
+                <article><span class="help-number">01</span><h3>选择一项手工行动</h3><p>伐木、采石、拾矿。行动会自动循环，每次完成一个周期就把产出放进材料库。同一时间只进行一项，切换会清空本轮进度。</p></article>
+                <article><span class="help-number">02</span><h3>建厂并选择配方</h3><p>在工坊用材料建造设备，再为每台设备选择配方。设备从共享材料库扣除输入、完成周期后入库输出；原料不足就待机。可以暂停、继续，也可以建多台。</p></article>
+                <article><span class="help-number">03</span><h3>领取里程碑，进入下一时代</h3><p>时代里程碑列出明确的时代推进条件。达成后手动领取，立即解锁新行动、设备和配方。当前内容包从荒野手作推进到蒸汽时代，再到蒸汽核心。</p></article>
+                <article><span class="help-number">04</span><h3>关掉页面也会继续</h3><p>进度按本地服务的最后一次同步向前结算，离线效率 100%，最多计入 ${esc(cap)}。超过上限的时长会跳过，并在回来时明确告诉你。</p></article>
+            </div>
+            <p class="modal-footnote">快捷操作：按 1 / 2 / 3 切换页面；每次成功操作后自动存档。原始设计借鉴放置类型与长流程工业游戏的节奏，不使用它们的素材或文本。</p>
+            <div class="modal-actions"><button class="btn btn-primary" type="button" data-action="close-modal" data-autofocus>知道了</button></div>
+        </section>
+    </div>`;
+}
+
+function confirmModalHtml(title, body, confirmLabel) {
+    return `<div class="modal-backdrop" data-modal-backdrop>
+        <section class="modal-card confirm-card" role="dialog" aria-modal="true" aria-labelledby="confirm-title" tabindex="-1">
+            <p class="eyebrow">需要确认</p>
+            <h2 id="confirm-title">${esc(title)}</h2>
+            <p class="modal-lede">${esc(body)}</p>
+            <div class="modal-actions">
+                <button class="btn" type="button" data-action="cancel-modal">先不切换</button>
+                <button class="btn btn-primary" type="button" data-action="confirm-modal" data-autofocus>${esc(confirmLabel)}</button>
+            </div>
+        </section>
+    </div>`;
+}
+
+function focusModal() {
+    const target = modalRoot.querySelector('[data-autofocus]') || modalRoot.querySelector('.modal-card');
+    target?.focus({ preventScroll: true });
+}
+
+function openHelpModal() {
+    if (app.modalKind) {
+        return;
+    }
+    app.lastFocus = document.activeElement;
+    app.modalKind = 'help';
+    modalRoot.innerHTML = helpModalHtml();
+    document.body.classList.add('modal-open');
+    focusModal();
+}
+
+function openConfirm(title, body, confirmLabel, callback) {
+    if (app.modalKind) {
+        return;
+    }
+    app.lastFocus = document.activeElement;
+    app.modalKind = 'confirm';
+    app.confirmCallback = callback;
+    modalRoot.innerHTML = confirmModalHtml(title, body, confirmLabel);
+    document.body.classList.add('modal-open');
+    focusModal();
+}
+
+function closeModalInternal() {
+    const previous = app.lastFocus;
+    app.modalKind = null;
+    app.confirmCallback = null;
+    app.lastFocus = null;
+    modalRoot.innerHTML = '';
+    document.body.classList.remove('modal-open');
+    if (previous && previous.isConnected) {
+        previous.focus({ preventScroll: true });
+    }
+}
+
+function closeUserModal() {
+    if (!app.modalKind || app.modalKind === 'offline') {
+        return;
+    }
+    closeModalInternal();
+    queueMicrotask(syncModalWithState);
+}
+
+function syncModalWithState() {
+    const report = app.state?.offlineReport;
+    if (!report) {
+        app.offlineShownKey = null;
+        if (app.modalKind === 'offline') {
+            closeModalInternal();
+        }
+        return;
+    }
+    if (app.modalKind) {
+        return;
+    }
+    const key = `${report.awayMillis}:${report.creditedMillis}:${JSON.stringify(report.gains)}`;
+    if (app.offlineShownKey === key) {
+        return;
+    }
+    app.offlineShownKey = key;
+    app.lastFocus = document.activeElement;
+    app.modalKind = 'offline';
+    modalRoot.innerHTML = offlineModalHtml(report);
+    document.body.classList.add('modal-open');
+    focusModal();
+}
+
+// ---------------------------------------------------------------------------
+// 用户输入
+// ---------------------------------------------------------------------------
+
+async function handleClick(event) {
+    const tabEl = event.target.closest('[data-tab]');
+    if (tabEl && appRoot.contains(tabEl)) {
+        event.preventDefault();
+        setTab(tabEl.dataset.tab);
+        return;
+    }
+    const el = event.target.closest('[data-action]');
+    if (!el) {
+        if (event.target.matches?.('[data-modal-backdrop]')) {
+            closeUserModal();
+        }
+        return;
+    }
+    const action = el.dataset.action;
+    if (action === 'retry-boot') {
+        window.location.reload();
+    } else if (action === 'show-help') {
+        openHelpModal();
+    } else if (action === 'close-modal' || action === 'cancel-modal') {
+        closeUserModal();
+    } else if (action === 'confirm-modal') {
+        const callback = app.confirmCallback;
+        closeModalInternal();
+        queueMicrotask(syncModalWithState);
+        if (callback) {
+            await callback();
+        }
+    } else if (action === 'select-action') {
+        const actionId = el.dataset.id;
+        const current = app.state.activeActionId;
+        if (current && current !== actionId && app.state.actionProgressMillis > 0) {
+            const oldAction = app.maps.actions.get(current);
+            openConfirm('切换手工行动？',
+                `「${oldAction?.name || '当前行动'}」这一轮已经进行的进度会清零，不会保留到新的行动。`,
+                '切换行动',
+                () => sendCommand('/api/commands/select-action', { actionId }));
+        } else {
+            await sendCommand('/api/commands/select-action', { actionId });
+        }
+    } else if (action === 'build') {
+        await sendCommand('/api/commands/build', { buildingId: el.dataset.id });
+    } else if (action === 'toggle-machine') {
+        const machine = machineById(el.dataset.id);
+        if (machine) {
+            await sendCommand('/api/commands/set-enabled', { machineId: machine.id, enabled: !machine.enabled });
+        }
+    } else if (action === 'claim-milestone') {
+        await sendCommand('/api/commands/claim-milestone', { milestoneId: el.dataset.id });
+    } else if (action === 'ack-offline') {
+        await sendCommand('/api/commands/ack-offline-report', {});
+    }
+}
+
+async function handleChange(event) {
+    const select = event.target.closest('select[data-machine-recipe]');
+    if (!select) {
+        return;
+    }
+    const machine = machineById(select.dataset.machineRecipe);
+    if (!machine || machine.recipeId === select.value) {
+        return;
+    }
+    const oldRecipe = app.maps.recipes.get(machine.recipeId);
+    const newRecipe = app.maps.recipes.get(select.value);
+    const newRecipeId = select.value;
+    if (machine.active) {
+        select.value = machine.recipeId ?? '';
+        openConfirm('中断当前生产周期？',
+            `「${oldRecipe?.name || '当前配方'}」本周期已经扣除的原料不会退回；切换为「${newRecipe?.name || '新配方'}」后，本轮进度会清零。`,
+            '切换配方',
+            () => sendCommand('/api/commands/set-recipe', { machineId: machine.id, recipeId: newRecipeId }));
+    } else {
+        await sendCommand('/api/commands/set-recipe', { machineId: machine.id, recipeId: newRecipeId });
+    }
+}
+
+function handleKeydown(event) {
+    if (event.key === 'Escape' && app.modalKind && app.modalKind !== 'offline') {
+        closeUserModal();
+        return;
+    }
+    if (app.modalKind || event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+    }
+    const tag = event.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+        return;
+    }
+    const mapping = { '1': 'actions', '2': 'workshop', '3': 'ages' };
+    if (mapping[event.key]) {
+        setTab(mapping[event.key]);
+    }
+}
+
+appRoot.addEventListener('click', handleClick);
+modalRoot.addEventListener('click', handleClick);
+appRoot.addEventListener('change', handleChange);
+document.addEventListener('keydown', handleKeydown);
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && app.catalog) {
+        refreshState();
+    }
+});
+window.addEventListener('hashchange', () => {
+    const tab = window.location.hash.replace(/^#/, '');
+    if (TABS.includes(tab) && tab !== app.tab) {
+        app.tab = tab;
+        renderSidebar();
+        renderMain();
+        updateProgressBars();
+    }
+});
+
+boot();

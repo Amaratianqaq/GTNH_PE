@@ -1,0 +1,619 @@
+# 齿轮长阶（Gearbound Idle）概要设计说明
+
+| 项目 | 内容 |
+|---|---|
+| 文档版本 | 0.1（框架与首个可玩纵切） |
+| 编写日期 | 2026-12-17 |
+| 当前内容范围 | 荒野手作 → 青铜时代 → 蒸汽时代 → 第一枚蒸汽核心 |
+| 技术基线 | Java 21、Spring Boot 3.5.16、原生 HTML/CSS/ES Module、Maven 多模块 |
+| 对应代码 | `game-core`、`game-server`、[README](../README.md) |
+
+## 1. 项目定位与目标
+
+### 1.1 一句话定位
+
+**齿轮长阶**是一款在浏览器里玩的单机放置工业游戏：用梅尔沃放置式的低干扰界面承载“选一项行动/配方后自动循环”的放置体验，用 GTNH 式的多层中间品和套娃产线拉长从手工到蒸汽的推进过程。
+
+### 1.2 本阶段目标
+
+1. 从空仓库搭起可持续开发、可测试、可运行的 Java 项目骨架。
+2. 做出一个完整的纵切，而不是只有 CRUD 或 UI 壳：采集 → 烧炭 → 冶炼 → 合金 → 零件 → 蒸汽锅炉 → 蒸汽机 → 蒸汽核心。
+3. 目标内容做到蒸汽时代，并把“如何追加下一时代”收敛成数据扩展，而不是修改规则引擎。
+4. 在线与离线使用同一套确定性模拟；存档可靠、坏档可恢复。
+5. 先验证复杂度与节奏是否有意思，不先投入美术、账号系统或大规模数值表。
+
+### 1.3 本阶段不做
+
+- 多账号、多人、交易、排行榜、云存档。
+- 完整的装备、技能树、随机事件、战斗、副本。
+- 独立的流体/气体模拟、电力网络、物流机器人、管道拓扑与仓储上限。
+- 手机、平板布局与移动端原生壳；本项目只面向 PC 桌面浏览器。正式美术与音效也暂不制作，emoji 只是图标占位符。
+- 复刻梅尔沃放置或 GTNH 的任何素材、文本、数值表。两者只作为体验和节奏参考。
+
+## 2. 设计原则
+
+| 原则 | 落地方式 |
+|---|---|
+| 规则在 Java，界面保持薄 | 所有库存、周期、配方、里程碑和离线计算都在 `game-core`；浏览器只发指令、展示返回的状态。 |
+| 一条时间路径 | `GameEngine.advance(state, elapsedMillis)` 是唯一的时间入口；逐秒、离线一次、测试分块都调用它。 |
+| 内容是数据 | 引擎不出现具体时代名或具体物品名；时代、资源、设备、配方、里程碑都在 `ContentPack` 中声明。 |
+| 确定性与可测 | 引擎不读时钟、不读文件、不用随机数；相同状态 + 相同时长必然得到相同结果。 |
+| 先小后大 | 当前是单玩家、单进程、单存档槽、模块化单体；不为了“以后可能多人”提前引入分布式复杂度。 |
+| 错误对人友好 | 引擎错误带稳定错误码和中文可读说明；前端展示原因，不静默吞掉无效操作。 |
+| 明确的取舍 | 共享库存、无产能上限、蒸汽视作普通资源，都是第一版的刻意简化，并在第 13 节列出。 |
+
+## 3. 总体架构
+
+### 3.1 组件关系
+
+```mermaid
+flowchart LR
+    subgraph Browser["浏览器（可替换的薄客户端）"]
+        UI["index.html / styles.css / app.js"]
+    end
+
+    subgraph Server["game-server：Spring Boot 适配层"]
+        API["REST 控制器 / DTO 映射"]
+        Session["GameService 会话时钟 / 离线结算 / 自动存档"]
+        Repo["SaveRepository"]
+        FileRepo["JsonFileSaveRepository"]
+    end
+
+    subgraph Core["game-core：纯 Java 规则内核（不依赖 Spring）"]
+        Engine["GameEngine"]
+        Catalog["ContentCatalog 与校验"]
+        SteamPack["SteamAgeContentPack"]
+        Validator["SaveStateValidator"]
+    end
+
+    UI -->|"GET /api/state, /api/catalog<br/>POST /api/commands/*"| API
+    API --> Session
+    Session -->|"advance(state, elapsed)"| Engine
+    Session -->|"读取 / 校验内容"| Catalog
+    Session --> Repo
+    Repo -.实现.-> FileRepo
+    FileRepo --> Disk[("save.json + .bak")]
+    Engine --> Catalog
+    Catalog --> SteamPack
+    Session --> Validator
+```
+
+### 3.2 模块职责
+
+| 模块 | 依赖 | 职责 | 不负责 |
+|---|---|---|---|
+| `game-core` | 仅 Jackson Annotations、JUnit（测试） | 领域模型、内容目录、内容校验、时间推进、指令规则、存档状态校验 | HTTP、数据库、Spring、真实时钟 |
+| `game-server` | `game-core`、Spring Web、Jackson | 会话时钟、离线摘要、定时自动存档、JSON 文件仓库、REST 接口、静态资源托管 | 规则计算（委托给内核） |
+| `static` 前端 | 无构建工具 | 渲染目录与状态、显示进度插值、表单操作、弹窗、PC 桌面布局与窄窗口折叠 | 权威库存与计时（永远以服务端返回为准） |
+
+选择模块化单体的原因：这是一个单玩家游戏，所有规则在同一个 JVM 内即可原子完成；拆成微服务只会增加时钟、事务、部署和测试的复杂度。`game-core` 不依赖 Spring，使规则可以直接在单元测试或未来的命令行/原生客户端中复用。
+
+### 3.3 一次典型请求
+
+```mermaid
+sequenceDiagram
+    participant B as 浏览器
+    participant C as GameController
+    participant S as GameService（synchronized）
+    participant E as GameEngine
+    participant R as JsonFileSaveRepository
+
+    B->>C: POST /api/commands/build {buildingId:"kiln"}
+    C->>S: build("kiln")
+    S->>E: advance(state, min(now - lastSimulatedAt, 8h))
+    E-->>S: 新状态 + 这段时间的收益
+    S->>E: build(state, "kiln")
+    E-->>S: 新状态（扣料、新增设备）
+    S->>R: save(SaveGame{savedAt=lastSimulatedAt, state})
+    R-->>S: 原子写盘成功
+    S-->>C: StateResponse
+    C-->>B: JSON（HTTP 200）
+```
+
+选择行动、建造、换配方、暂停/继续和领取里程碑共用 `GameService.applyCommand(...)`：先结算到当前时刻，再在最新状态上执行规则，最后立即保存。确认离线报告只清空待确认摘要，不改变游戏进度。任何一步抛错都不会返回成功状态。
+
+## 4. 核心领域模型
+
+### 4.1 状态与实例
+
+`GameState` 是一个可完整序列化的不可变 record：
+
+| 字段 | 类型 | 含义 |
+|---|---|---|
+| `ageId` | String | 当前时代 ID；初始为内容目录中 `order = 0` 的时代 |
+| `activeActionId` | String? | 当前唯一的手工行动；未选择时为 `null` |
+| `actionProgressMillis` | long | 当前行动周期进度，`0 ≤ p < duration` |
+| `resources` | Map<String, Long> | 当前库存；引擎会移除数量为 0 的键 |
+| `lifetimeProduced` | Map<String, Long> | 从行动/设备配方累计入库的数量（不因建造扣减） |
+| `machines` | List<MachineState> | 已建成设备实例，按建造顺序排列 |
+| `claimedMilestones` | Set<String> | 已领取的里程碑 ID |
+
+`MachineState` 保存：实例 ID（如 `smelter#1`）、`buildingId`、当前 `recipeId`（里程碑建筑可为 `null`）、`enabled`、`active`、`progressMillis`。
+
+- `enabled = false` 表示暂停；如果暂停时 `active = true`，本周期已扣的投入和进度会保留，继续后接着跑。
+- `active = true` 表示本周期输入已在周期开始时扣除、正在等待完成。
+- 只有配方建筑才有 `active` 进度；`steam_engine` 是没有配方的时代建筑。
+
+### 4.2 内容定义
+
+| 定义 | 关键字段 | 说明 |
+|---|---|---|
+| `AgeDef` | `order, id, name, icon, summary` | 线性时代；`order` 从 0 连续递增 |
+| `ResourceDef` | `id, name, icon, category, description` | 材料库与所有配方引用的资源 |
+| `GatherActionDef` | `requiredAge, durationMillis, outputs` | 无输入、单次产出；同一时间只能选中一项 |
+| `BuildingDef` | `requiredAge, maxCount, cost` | 可建多台的设备类型，或一次性时代建筑 |
+| `RecipeDef` | `buildingId, requiredAge, durationMillis, inputs, outputs` | 绑定到设备类型；每台实例选择其中一个 |
+| `MilestoneDef` | `requiredAge, advancesToAge?, requirements[]` | 可领取条件；`advancesToAge` 非空时推进到下一个时代 |
+| `Requirement`（sealed） | `HaveResource` / `LifetimeProduced` / `BuildingCount` | 里程碑条件；按类型求值并可序列化到前端 |
+
+`ContentCatalog` 是经校验的只读目录，提供 `isUnlocked(requiredAge, currentAge)` 与按设备查配方等查询。解锁判断只比较时代 `order`，没有任何具体时代名分支。
+
+### 4.3 关键不变量
+
+- 任何时刻至多一项手工行动；只有它和 `enabled && active` 的设备会推进周期。
+- 配方输入在周期**开始**时扣除，输出在周期**结束**时加入库存与累计产出；不会凭空出现中间态材料。
+- 没有输入的配方（例如水井抽水）在 `enabled` 时自动启动并循环。
+- 多台设备争用同一原料时，按 `machines` 列表（即建造）顺序贪心分配。
+- 库存与累计产出使用饱和加法，上限为 `GameState.MAX_STOCK = 9e15`，长时间挂机不会溢出成负数。
+- 每台设备的类型数量不得超过 `BuildingDef.maxCount`；未解锁时代的内容不能选、不能建、不能换入配方。
+
+## 5. 时间推进与离线结算
+
+### 5.1 为什么引擎不读时钟
+
+`GameEngine` 不接受 `Instant` 或 `Clock`，只接受 `elapsedMillis`。这样：
+
+- 同一套规则可直接用于在线逐秒、离线补齐和单元测试；
+- 测试可推进数小时而无需真的等待；
+- 不会出现“渲染层自己算了一份时间，和存档里不一致”的问题。
+
+真实时间只存在于服务端 `GameService`：`lastSimulatedAtEpochMillis` 是“已经模拟到的时刻”。`Clock` 作为 Bean 注入，测试可替换为可推进的假时钟。
+
+### 5.2 推进算法（事件驱动，不是假定时轮询）
+
+`advance(state, elapsedMillis)` 的循环可以概括为：
+
+```text
+remaining := elapsed
+while remaining > 0:
+    按实例顺序，为所有 enabled、未 active、有配方且原料足够的设备：
+        扣除输入，active := true，progress := 0
+
+    dt := 距离下一次“行动或设备完成”的最短时间（没有可推进对象则退出）
+    step := min(dt, remaining)
+    推进手工行动与所有 enabled && active 设备的 progress += step
+    remaining -= step
+    if step < dt: 退出
+
+    对恰好在本时刻完成的周期：
+        行动：产出入库，行动进度归零并自动开始下一轮
+        设备：产出入库，active := false，progress := 0
+    // 下一轮 while 顶部会尝试为设备扣下一周期的输入
+```
+
+几个重要细节：
+
+1. **只在事件时刻启动新周期**。一周期原料的扣除与前一周期完成在同一逻辑时刻处理；没有可完成对象时直接退出，不做无意义的空转。
+2. **输入在开始时扣除**。被扣除的投入属于正在进行的周期，因此暂停时保留、换配方时放弃。
+3. **设备顺序确定**。同一时刻有多台设备可启动时，按状态中的实例列表顺序分配，重复模拟必然得到同一结果。
+4. **分块等价**。一次性推进 T 毫秒，与任意按毫秒分块累计推进 T 毫秒，最终 `GameState` 与总收益一致。`GameEngineTest#oneLargeAdvanceAndManySmallAdvancesReachTheSameState` 用一次 600 秒与 600 次 1 秒对比锁定这一性质。
+5. **边界处的“下一周期”**。如果推进恰好在周期完成边界结束，新周期会在下一次推进开始时才扣料；如果推进还没结束，则立即继续。这个选择让分块边界不影响结果。
+
+该算法按“完成的周期数”工作。当前规模的挂机上限是 8 小时、设备最多 12 台、周期最短 2 秒，一次补齐最多产生数万级事件，足够轻量。若后续开放更多设备或更长离线时长，可在不改变 `GameService` 契约的前提下把循环替换为按资源瓶颈跳转的实现。
+
+### 5.3 真实时间如何变成游戏时间
+
+`GameService` 的行为约定：
+
+- `GET /api/state`、所有玩家指令都会先调用 `tickLocked(now)`。
+- `tickLocked` 计算 `away = now - lastSimulatedAt`、`credited = min(away, offlineCapMillis)`，调用 `engine.advance(state, credited)`，随后把 `lastSimulatedAt` 置为 `now`。
+- 若 `away > credited`，超过上限的那段时长被丢弃，并在离线报告中明确显示“未计入”的时长。
+- 定时自动存档（默认每 15 秒）**只写盘，不推进时间**。这样即使页面已关但服务仍开着，最后一次请求到下次打开页面之间的时间也按同一离线上限计算，不会因为后台定时器而绕过上限。
+- 正常关闭（`@PreDestroy`）会结算到当前时刻并保存；进程被强杀时则从最近一次成功写盘继续。
+- 系统时钟回拨（`now <= lastSimulatedAt`）不会倒扣进度或重复结算；读档时若存档时间晚于系统时钟，会把离线起点钳到当前时间。
+
+### 5.4 离线报告
+
+离线报告是有序的简要结算，不持久化到存档，而是保存在会话内存中，随 `GET /api/state` 返回，直到前端调用确认命令：
+
+```json
+{
+  "awayMillis": 32400000,
+  "creditedMillis": 28800000,
+  "skippedMillis": 3600000,
+  "capped": true,
+  "gains": { "iron_ore": 3600, "steam_core": 23 }
+}
+```
+
+- 只有 `away` 达到阈值（默认 30 秒）**且本次确实有资源入库**才显示“欢迎回来”，避免刚打开空白新档、还没选行动就被空报告打断。
+- 离线效率固定为 100%，当前不做等级/道具折扣。
+- 多次离线报告在用户确认前合并，`gains` 合并求和；`capped` 取逻辑或，`away/credited/skipped` 累加。
+- 前端展示实际离开时长、计入时长、被丢弃时长和每种入库资源；确认后弹窗关闭、服务端报告清空。
+- 玩家在线时每秒同步也会推进游戏，所以弹窗开着时后台状态仍在前进；报告只描述“回到页面那一刻”的离线部分。
+
+示意截图（测试存档，离开 9 小时，结算 8 小时，1 小时未计入）：
+
+![离线结算弹窗](images/offline-report.png)
+
+## 6. 内容驱动的蒸汽时代
+
+### 6.1 内容目录校验
+
+`ContentCatalog.Builder.build()` 在应用启动即一次性汇总检查，失败抛 `ContentValidationException`（列出全部问题），不会等到玩家中途踩到坏配方。检查包括：
+
+- 时代 `order` 必须从 0 开始连续、不重复；每个非初始时代恰好有一个里程碑推进到它；该里程碑的 `requiredAge` 必须是紧邻的前一个时代，不能跳级或回退。
+- 所有资源、设备、配方、条件引用的 ID 都必须存在；数量、周期必须为正。
+- 配方的 `requiredAge` 不能早于其设备；配方输出不能为空；行动输出不能为空。
+- 里程碑条件引用的资源必须有产出途径，且最早产出时代不能晚于里程碑所处时代；条件引用的设备必须已在该时代解锁。
+- 每个时代至少有内容目录级别的元数据；名称/图标/描述等展示字段不得为空。
+
+规则的具体实现位于 `game-core/.../content/ContentCatalog.java` 与 `ContentValidationException.java`。
+
+### 6.2 当前内容包的推进链
+
+```mermaid
+flowchart TD
+    A["伐木 / 采石 / 拾矿·铜 / 拾矿·锡"] --> K["炭窑：原木 → 木炭"]
+    K --> S["粗炼炉：铜矿石/锡矿石 → 铜锭/锡锭"]
+    S --> B["粗炼炉：铜锭 + 锡锭 → 青铜锭"]
+    B --> W["青铜工坊：青铜板 / 青铜齿轮 / 青铜管"]
+    W --> G1["建成青铜工坊<br/>领取里程碑「翻开青铜篇」"]
+    G1 --> BA["青铜时代<br/>解锁：开采·铁、铁冶炼、铁板、锅炉/锻锤/蒸汽机"]
+    BA --> I["开采·铁 → 铁矿石 → 粗炼炉 → 铁锭 → 铁板"]
+    BA --> ST["手压水井：清水<br/>蒸汽锅炉：木炭 + 清水 → 蒸汽"]
+    I --> E["蒸汽机<br/>4 铁板 + 2 青铜齿轮 + 3 青铜管 + 4 蒸汽"]
+    ST --> E
+    W --> E
+    E --> G2["领取里程碑「点燃蒸汽篇」"]
+    G2 --> SA["蒸汽时代<br/>解锁配方「组装蒸汽核心」"]
+    SA --> CORE["蒸汽锻锤：铁板 + 青铜齿轮 + 蒸汽 → 蒸汽核心"]
+    CORE --> G3["领取终章里程碑「第一枚蒸汽核心」"]
+```
+
+实际数值以 `SteamAgeContentPack.java` 为唯一来源；下表只说明每类设备在流程中的职责，不复制全部数值，避免文档与代码双维护。
+
+| 设备 | 可建数 | 解锁时代 | 作用与可选配方 |
+|---|---:|---|---|
+| 炭窑 `kiln` | 2 | 荒野手作 | 原木 → 木炭；第一批自动化的燃料来源 |
+| 粗炼炉 `smelter` | 2 | 荒野手作 | 铜锭、锡锭、青铜锭；青铜时代追加铁锭 |
+| 青铜工坊 `workshop` | 2 | 荒野手作（材料昂贵） | 青铜板/齿轮/管道；青铜时代追加铁板 |
+| 手压水井 `water_well` | 1 | 荒野手作 | 无输入持续产清水，可完全离线运行 |
+| 蒸汽锅炉 `steam_boiler` | 2 | 青铜时代 | 木炭 + 清水 → 蒸汽 |
+| 蒸汽锻锤 `steam_forge` | 2 | 青铜时代 | 用蒸汽更高效地生产青铜板/铁板；蒸汽时代追加蒸汽核心 |
+| 蒸汽机 `steam_engine` | 1 | 青铜时代 | 无配方的时代建筑，建成后满足进入蒸汽时代的条件 |
+
+5 项手工行动中，4 项在初始时代可用（原木、石块、铜矿石、锡矿石），「开采·铁」在青铜时代解锁。共 17 种资源（其中 `steam_core` 为当前版本终章产物）。
+
+### 6.3 里程碑而不是硬编码晋级
+
+推进时代只能通过 `claimMilestone`：
+
+1. 里程碑已解锁（`requiredAge` 不晚于当前时代）且尚未领取；
+2. 所有 `requirements` 满足（当前库存、累计产出或设备数量）；
+3. 领取后写入 `claimedMilestones`；若 `advancesToAge` 非空且目标时代更晚，则同时把 `ageId` 推进到目标时代。
+
+这带来两个好处：晋级对玩家是明确、可预期的事件；引擎不需要知道“青铜时代之后是什么”，只按里程碑里的 `advancesToAge` 走。
+
+当前三个里程碑：
+
+- `bronze_age`「翻开青铜篇」：`BuildingCount(workshop, 1)`，推进到 `bronze`。
+- `steam_age`「点燃蒸汽篇」：`BuildingCount(steam_engine, 1)`，推进到 `steam`。
+- `first_steam_core`「第一枚蒸汽核心」：`LifetimeProduced(steam_core, 1)`，不改变时代，作为当前内容包终章目标。
+
+## 7. 扩展接口：如何追加下一时代
+
+### 7.1 追加内容包不需要改引擎
+
+仓库已经用测试证明了这条路径：`FutureAgeExtensionTest` 只追加一个 `ElectricPack`（新增 `AgeDef(order=3)`、资源 `torque`、设备 `electric_motor`、配方 `generate_torque`、里程碑 `electric_age`），没有修改 `GameEngine`，即可在已有蒸汽进度上领取里程碑、进入“电力时代”、建造设备并产出资源。
+
+下一时代内容包的骨架：
+
+```java
+public final class ElectricAgePack implements ContentPack {
+    @Override
+    public void register(ContentCatalog.Builder b) {
+        b.age(new AgeDef(3, "electric", "电力时代", "⚡", "……"));
+        b.resource(new ResourceDef("torque", "扭矩", "🌀", "relic", "……"));
+        b.building(new BuildingDef("electric_motor", "电动机", "⚙️",
+                "……", "electric", 1, Map.of("bronze_ingot", 2)));
+        b.recipe(new RecipeDef("generate_torque", "electric_motor", "输出扭矩",
+                "……", "electric", 2_000, Map.of(), Map.of("torque", 1)));
+        b.milestone(new MilestoneDef("electric_age", "合上电闸", "⚡",
+                "……", "steam", "electric",
+                List.of(new Requirement.LifetimeProduced("steam_core", 1))));
+    }
+}
+```
+
+合成到运行目录（`GameConfiguration#contentCatalog()`）时从单个包切换为多个包：
+
+```java
+return ContentCatalog.from("steam-age/1+electric-age/1",
+        List.of(new SteamAgeContentPack(), new ElectricAgePack()));
+```
+
+然后：
+
+1. 给每个新定义填正确的 `requiredAge`（必须是已定义的时代）。
+2. 确保每个非初始时代 **恰好** 有一个里程碑指向它，且里程碑的 `requiredAge` 是紧邻的前一个时代。
+3. 若新里程碑的要求资源/设备是新增的，保证它们能在该时代或更早被生产/解锁；`ContentCatalog` 会主动检查这类死锁。
+4. 补测试并运行 `mvn test`。`FutureAgeExtensionTest` 可作为模板。
+
+### 7.2 引擎与存档为什么不用动
+
+- `GameEngine` 不含具体时代/资源枚举；所有查找来自 `ContentCatalog`。
+- 解锁只看 `AgeDef.order`。
+- 前端从 `/api/catalog` 渲染全部列表；新 ID 自动出现，不需要为新时代写页面分支。可选的视觉强调通过在 CSS 中追加 `.age-electric { --age-color: …; }` 实现，未定义时自动沿用黄铜色。
+- 存档只保存 ID 与数值；新增 ID 不改变旧存档的已有部分。追加内容后旧档只要所有已有 ID 仍在目录中即可继续读取。
+
+### 7.3 需要引擎配合的扩展
+
+| 想加入的东西 | 需要改的地方 |
+|---|---|
+| 新的里程碑条件（例如“建成的设备总等级 ≥ N”“拥有某种物品的某件装备”） | 在 sealed `Requirement` 中加子类型和 `@JsonSubTypes`，在 `GameEngine` 的求值 switch 与 `SaveStateValidator` 加对应分支 |
+| 随机产出、暴击、技能等级 | 引擎目前完全确定；需在内容定义与 `advance` 加入随机源/等级状态，并同步迁移存档 schema |
+| 实际流体/蒸汽管网、每台设备自己的输入/输出仓 | 扩展 `MachineState` 并替换共享库存的扣料/入库逻辑；这属于模型升级，不是纯内容追加 |
+| 通过“消耗资源解锁配方”而不是按时代解锁 | 引入解锁集合/研究状态，扩 `RecipeDef` 的解锁条件与状态校验 |
+| 删除或重命名已有内容 ID | 必须提供存档迁移或兼容别名；否则读档校验会拒绝并隔离旧档 |
+
+### 7.4 存档兼容规则
+
+- 追加内容、追加可选展示字段：保持当前 `schemaVersion = 1` 即可；旧档仅凭既有 ID 继续读取。
+- 修改状态结构、条件语义或删除/重命名 ID：提升 `SaveGame.CURRENT_SCHEMA_VERSION`，先实现迁移，再交给 `SaveStateValidator`。
+- 当前版本对不认识的 `schemaVersion` 是“拒绝并隔离坏档”，**尚未实现迁移流水线**；这是后续版本升级前必须补的第一件事。
+- `SaveGame.contentVersion` 仅记录写出时的内容版本，读档时以“当前目录 + 状态校验”为准，不要求字符串完全相等。
+
+## 8. HTTP 接口设计
+
+接口均以 `/api` 为前缀，返回 JSON。浏览器端不需要知道规则，只需读取目录和状态、发送命令。
+
+### 8.1 查询
+
+| 方法 | 路径 | 响应 |
+|---|---|---|
+| GET | `/api/catalog` | `CatalogResponse`：`contentVersion`、`saveSchemaVersion`、`tickMillis`、`offlineCapSeconds`、`offlineReportThresholdSeconds`、`initialAgeId` 以及六类定义列表 |
+| GET | `/api/state` | `StateResponse`：当前状态动态字段 + `serverTimeEpochMillis` + `lastSimulatedAtEpochMillis` + 可选 `offlineReport` |
+
+`StateResponse` 的简化示例：
+
+```json
+{
+  "ageId": "bronze",
+  "activeActionId": "gather_iron",
+  "actionProgressMillis": 3200,
+  "resources": { "wood": 36, "charcoal": 11, "iron_ore": 18 },
+  "lifetimeProduced": { "wood": 180, "charcoal": 90, "iron_ore": 18 },
+  "machines": [
+    {
+      "id": "kiln#1",
+      "buildingId": "kiln",
+      "recipeId": "charcoal",
+      "enabled": true,
+      "active": true,
+      "progressMillis": 2500
+    }
+  ],
+  "claimedMilestones": ["bronze_age"],
+  "serverTimeEpochMillis": 1797511001796,
+  "lastSimulatedAtEpochMillis": 1797511001796,
+  "offlineReport": null
+}
+```
+
+### 8.2 命令
+
+| 方法 | 路径 | 请求体 | 成功结果 |
+|---|---|---|---|
+| POST | `/api/commands/select-action` | `{"actionId":"gather_wood"}` | 选中行动；若与当前相同则不重置进度 |
+| POST | `/api/commands/build` | `{"buildingId":"kiln"}` | 扣料并追加新实例（如 `kiln#1`），默认选中当前最先解锁的可用配方 |
+| POST | `/api/commands/set-recipe` | `{"machineId":"smelter#1","recipeId":"smelt_tin"}` | 换配方；重置实例进度并放弃已扣投入 |
+| POST | `/api/commands/set-enabled` | `{"machineId":"kiln#1","enabled":false}` | 暂停/继续；保留当前周期进度与已扣投入 |
+| POST | `/api/commands/claim-milestone` | `{"milestoneId":"bronze_age"}` | 领取里程碑；可能改变 `ageId` |
+| POST | `/api/commands/ack-offline-report` | 无（或 `{}`） | 清空待确认离线报告，返回最新状态 |
+
+所有指令成功都返回完整的 `StateResponse`，前端 `applyState` 只维护一条更新路径。接口没有客户端版本号/乐观锁；`GameService` 方法同步，多个标签页的指令按到达顺序在最新服务端状态上执行。
+
+### 8.3 错误契约
+
+```json
+{ "code": "LOCKED", "message": "行动「开采·铁」需要在「青铜时代」解锁" }
+```
+
+| 错误码 | HTTP | 触发 |
+|---|---:|---|
+| `NOT_FOUND` | 404 | 行动/设备/配方/实例/里程碑不存在 |
+| `LOCKED` | 409 | 内容在当前时代尚未解锁 |
+| `LIMIT_REACHED` | 409 | 设备数量已达 `maxCount` |
+| `INSUFFICIENT_RESOURCES` | 409 | 建造材料不足（消息列出每种缺口） |
+| `NOT_READY` | 409 | 里程碑未完成（消息列出未满足条件及当前值） |
+| `ALREADY_CLAIMED` | 409 | 里程碑已领取 |
+| `INVALID_REQUEST` | 400 | 字段为空、请求体不是有效 JSON 等 |
+| `SAVE_FAILED` | 500 | 写盘失败（权限、磁盘空间等） |
+
+规则异常由 `GameCommandException` 携带稳定 `Code` 抛出，再由 `ApiExceptionHandler` 统一映射；前端 `requestJson` 读取 `code/message` 并给出错误提示，同时重新渲染服务端状态。
+
+## 9. 存档、并发与可靠性
+
+### 9.1 存档信封
+
+`SaveGame` 是落盘的最外层信封：
+
+```json
+{
+  "schemaVersion": 1,
+  "contentVersion": "steam-age/1",
+  "savedAtEpochMillis": 1797511001796,
+  "state": {
+    "ageId": "frontier",
+    "activeActionId": "gather_wood",
+    "actionProgressMillis": 0,
+    "resources": {},
+    "lifetimeProduced": {},
+    "machines": [],
+    "claimedMilestones": []
+  }
+}
+```
+
+- `savedAtEpochMillis` 等于写出时的 `lastSimulatedAtEpochMillis`；它是下次读档计算离线的起点。
+- 存档路径可由配置指定；父目录自动创建。默认 `./data/save.json` 已被 `.gitignore` 忽略。
+- 使用 Jackson `ObjectMapper` 序列化，便于测试读取和人工排查。
+
+### 9.2 写出策略
+
+1. 若父目录不存在则创建；
+2. 将完整 JSON 写入同目录的 `save.json.tmp`；
+3. 若原存档存在，先复制一份到 `save.json.bak`；
+4. 用 `ATOMIC_MOVE + REPLACE_EXISTING` 替换正式存档；文件系统不支持原子移动时退回普通替换；
+5. 指令成功后立即调用保存；推进时间后把 `dirty` 置为真，由定时任务（默认 15 秒）写盘；启动完成与 `@PreDestroy` 优雅关闭时也保存。
+
+`GameService.autosave()` 不推进时间。调度线程与请求线程通过 `synchronized` 方法串行，避免同一时刻一个线程在写档、另一个线程在改状态。
+
+### 9.3 读档与坏档隔离
+
+1. `SaveGame.schemaVersion` 必须等于 `CURRENT_SCHEMA_VERSION`。
+2. `SaveStateValidator.validate(state, catalog)` 交叉检查：未知时代/资源/行动/设备/配方/里程碑；库存越界；库存大于累计产出；行动未解锁、进度不小于周期；设备数量超上限；配方属于别的设备或尚未解锁；未运行却有进度；运行中却没有配方；已领取的推进到后面的时代但当前时代更早。
+3. JSON 解析失败或校验失败时，`GameService` 记录错误并调用 `quarantineCorruptSave()`，把原文件改名为 `save.corrupt-<epochMillis>.json`，保留 `.bak`，然后才开始新游戏；新档随后另存为正常的 `save.json`。
+4. 若隔离文件本身失败，异常向上抛出，应用启动失败而不是覆盖原档。
+
+前端当前没有手动“重置游戏”按钮；需要重新开始时，停止服务后删除或重命名 `data/save.json` 与 `.bak` 即可。
+
+### 9.4 并发模型
+
+- 单 JVM、单玩家会话、单存档槽；`GameService` 的公开方法均为 `synchronized`，`GameEngine` 无状态且线程安全。
+- 多个标签页会共享同一状态；轮询可能先后到达，但每个响应都包含服务端权威状态，前端用请求序号避免旧响应覆盖新响应。
+- 不支持两个服务进程同时指向同一个存档文件；最后写入者会覆盖另一方。
+- 若未来提供公网多人，应把会话锁/事务下沉到数据库，而不是继续依赖进程内锁。
+
+## 10. 界面与体验设计
+
+### 10.1 视觉方向
+
+- **参考梅尔沃放置的部分**：左侧技能式导航、右侧常驻状态/物品库、中央内容区、章节式页面标题、低饱和深色底、黄铜色重点和明显的当前行动状态。
+- **不照搬的部分**：不复制其布局像素、图标、文案、技能系统或数值；不使用任何外部图片/字体/CDN，离线启动页面也能完整显示。
+- **气质**：深石板蓝绿底 + 黄铜主色 + 低饱和的绿色/蓝色状态色；细网格背景和少量衬线展示字让界面更接近“工业记录簿”而不是普通后台面板。
+- 设计令牌位于 [styles.css](../game-server/src/main/resources/static/styles.css) 顶部：`--bg: #0b1218`、`--brass: #e2b455`、`--green: #88c9a5`、`--blue: #83b9d6`、`--red: #f09683`。
+
+### 10.2 PC 桌面布局与窗口适配
+
+本项目**只开发 PC 桌面端**，不提供手机/平板布局或原生 App。页面以 1440×900 为设计基准，并保留一档较窄桌面窗口的折叠布局：
+
+| 桌面视口 | 布局 |
+|---|---|
+| 常规桌面（> 1180px） | `228px 导航 + 自适应主区 + 332px 右栏`；侧栏和右栏在页面内吸附滚动，顶栏吸顶 |
+| 较窄桌面窗口（约 1000–1180px） | 导航留在左侧；右栏移到主区下方，改为两列卡片、材料库横跨整行四列 |
+| 小于 1000px | 不属于支持范围；`html` 设定 1000px 最小宽度，浏览器会出现横向滚动，不会切换成手机布局 |
+
+当前样式只保留 `max-width: 1180px` 的桌面窄窗口断点；原有 `900px` 与 `560px` 两档手机/平板断点及“右栏纵向堆叠”等移动端规则已经移除。建议使用 1024×768 及以上桌面视口，本次验收使用 1440×900 与 1024×768。
+
+### 10.3 页面
+
+1. **采集行动**：展示全部行动的图标、说明、单次产出、周期与锁定状态；当前行动高亮并显示实时进度；新游戏展示三步起步指引。
+2. **工坊产线**：当前已解锁设备按内容目录顺序显示；尚未解锁的设备收在可展开的“后续时代”折叠区，避免首屏被未来内容淹没。设备卡展示拥有数量、成本进度、建造按钮，以及每台实例的配方选择、状态、流程、进度条和暂停/继续。
+3. **时代里程碑**：以纵向时间线展示所有时代及解锁内容；只列出当前可见（已解锁/已领取）的里程碑，显示条件进度、推进目标和领取按钮。
+4. **右栏**：「此刻」显示当前手工行动、实时进度和设备摘要；「材料库」显示全部资源的图标、名称与库存（悬停提示累计产出）；「下一站/终章目标」显示下一时代或当前终章里程碑的条件进度。
+5. **弹窗**：离线报告、玩法说明、切换手工行动/配方确认。离线弹窗在确认前不会自动消失；玩法/确认弹窗支持 `Esc` 与点击遮罩关闭，离线弹窗必须点确认。
+
+### 10.4 emoji 图标策略
+
+当前没有独立的美术资源表。所有可见图标来自内容定义的 `icon` 字符串（emoji）：导航只有 3 个固定图标，时代有 3 个，行动、设备、资源各有自己的占位 emoji。替换成 SVG/图标名时只需要改内容定义和渲染函数，不需要改引擎或存档；`ResourceDef.category` 已存在，可用于后续按类别换图或分组。当前不把 emoji 编码进任何存档字段。
+
+### 10.5 前端状态与轮询
+
+- `boot()` 并行获取 `/api/catalog` 与 `/api/state`，渲染外壳、三项页面和右栏；页面目标由 `location.hash` 决定，切换页面用 `history.replaceState` 记录。
+- 每个 `tickMillis` 轮询一次 `/api/state`（页面隐藏时暂停，恢复可见立即刷新）。服务端状态是唯一真相；客户端用 `performance.now()` 在两次响应之间仅做**视觉进度插值**，不据此修改库存或周期。
+- 所有命令使用 `fetch(..., {cache: "no-store"})`；成功时用返回的 `StateResponse` 整体重渲染，失败时弹 Toast 并重渲染服务端状态。
+- 轮询不会在用户操作表单（例如配方下拉框或按钮获得焦点）时替换主内容，避免打断键盘/下拉操作；切页后 `#main` 获得焦点不会阻塞后续轮询。
+- 请求序号避免“先发出的轮询响应晚于指令响应到达”时覆盖新状态。
+- 页面 `visibilitychange` 恢复时立即刷新；如果离线时长达到阈值且有收益，`offlineReport` 到达后弹出报告。
+- 前端把内容目录中的名称、说明、ID 等文本插入 HTML 前经 `esc()` 转义（图标按受信任内容渲染）；Toast 使用 `textContent`。
+- 支持 `prefers-reduced-motion`（关闭动画/平滑滚动）和 `:focus-visible`；有跳转到主内容的 skip link。
+
+## 11. 非功能设计与安全
+
+- **本地优先**：`server.address` 默认 `127.0.0.1`，不提供登录。它定位为个人单机服务，不应直接暴露到公网；若将来要远程访问，至少需要 TLS、认证、CSRF 防护和按用户隔离存档。
+- **依赖性**：运行只需 JDK 21 与 Maven；浏览器不需要 Node、npm 或外部 CDN。`mvnw`/`mvnw.cmd` 仅作为 Maven 版本固定入口。
+- **可观测性**：Spring 控制台日志记录会话就绪（时代、设备数、离线上限）、坏档隔离、保存失败；日志文案使用英文短句，避免 Windows 旧控制台编码导致的乱码。业务错误以 JSON 返回给界面。
+- **资源保护**：服务端把单次请求可结算的真实离开时长封顶为 8 小时；库存与累计产出使用饱和加法；读档拒绝负值、越界和未知 ID。
+- **异常处理**：规则错误不改变状态（引擎返回新对象或在修改前校验）；`SavePersistenceException` 映射为 500 `SAVE_FAILED`；隔离坏档失败会阻止启动，避免覆盖原档。
+- **性能**：规则引擎纯内存、无 I/O；一次 `/api/state` 的推进量等于距上次请求的时间（封顶 8 小时）。前端每 100ms 只做 DOM 进度条样式更新，每秒一次完整状态拉取。当前规模下不需要引入缓存、消息队列或数据库。
+
+## 12. 测试与验证
+
+### 12.1 自动化测试（随 `mvn test` 运行）
+
+共 **21** 个 JUnit 5 测试：
+
+| 测试类 | 数量 | 覆盖内容 |
+|---|---:|---|
+| `ContentCatalogTest` | 3 | 内置内容包时代/数量完整性；无效引用一次性汇总报错；重复 ID 拒绝 |
+| `FutureAgeExtensionTest` | 1 | 不改引擎追加新内容包：新年龄、新设备/配方/资源、里程碑推进和产出 |
+| `GameEngineTest` | 10 | 新档初始态；采集挂机与切换；设备扣料/待机；暂停保留与恢复；换配方重置；成本/上限/解锁校验；600 秒一次推进 vs 600 次分块完全一致；青铜与蒸汽里程碑；库存饱和 |
+| `GameApiTest` | 1 | Spring 上下文启动；目录包含条件类型；状态/命令 JSON 契约；材料不足、锁定、缺字段、未知对象的 HTTP 状态码与错误码；首页 HTML 可达 |
+| `GameServiceTest` | 6 | 选择行动持久化与重载；10 分钟 / 10 小时离线报告与 8 小时封顶；20 小时停机后的重启结算；自动存档不推进时间；空转新档不弹空离线报告；坏档 JSON 隔离 |
+
+测试全部通过，构建命令：`mvn test`（`mvn clean package` 会同时重新运行它们并产出可执行 jar）。
+
+### 12.2 本次交付额外做的浏览器验收（不在 Maven 内）
+
+用本机桌面 Chrome（无头模式）对真实服务做了 PC 端交互检查：
+
+- 1440×900：初始行动页、选中伐木后库存/进度更新、工坊折叠区、玩法说明、时代页、配方切换确认弹窗、取消后表单回到原配方且服务端未改变、暂停/继续水井、领取终章里程碑、离线报告（9 小时 → 8 小时 + 1 小时跳过提示）、确认后弹窗关闭。
+- 1024×768：确认视觉切换到“左侧导航 + 主区 + 下方两列右栏”的较窄桌面布局；行动页、工坊页与时代页均可正常操作且无横向溢出。
+- 手机/平板视口（例如 390×844）不在支持范围，不作为验收项。
+- 检查期间浏览器控制台无错误（`0` 个 `pageerror` / `console.error`）。
+
+这些检查脚本使用临时目录内的 Playwright，未加入仓库构建依赖，因此不会影响“Java 为主”的交付和启动要求。
+
+## 13. 已知边界、风险与后续路线
+
+### 13.1 已知边界
+
+1. **只有共享库存**。设备没有独立输入/输出仓，也不能指定“先把原料给哪台”；争用按实例顺序贪心。这简化了物流，却限制了真实工厂的分流策略，下一阶段最值得升级。
+2. **蒸汽只是普通物品**。没有压力、管网、温度或流体守恒的空间维度；锅炉和锻锤通过同一库存竞争。这足以验证蒸汽时代的资源链，但不等同于 GTNH 的完整蒸汽机械体系。
+3. **手工行动无技能、工具、随机性**。行动只是固定周期拿到固定产出。若要做“梅尔沃式技能等级”，需要新增状态与存档迁移。
+4. **单存档且无导入导出**。玩家想保留多个世界只能手工复制文件。写盘失败时的错误提示清楚，但没有自动重试队列。
+5. **没有存档迁移流水线**。`schemaVersion` 不匹配时当前策略是隔离并要求人工处理；正式扩展状态字段前必须补迁移。
+6. **数值是原型**。周期和成本用于验证“多层套娃有没有形成决策”，没有经过长时间统计调优；某一配方或设备可能偏强/偏慢。
+7. **单机本地假设**。无鉴权、无公网加固；只适合 `127.0.0.1` 的个人使用。
+8. **emoji 依赖系统字体**。不同操作系统的 emoji 外观有差异；正式美术阶段应替换为 SVG 或图标字体。
+9. **只支持 PC 桌面浏览器**。不维护手机/平板布局，不保证小于 1000px 的窗口体验；如需移动端，应另立触控交互与布局设计。
+
+### 13.2 推荐的下一步
+
+| 优先级 | 工作 | 说明 |
+|---|---|---|
+| P0 | 数值与节奏遍历 | 用脚本/表格跑长期挂机模拟，检查首次进入青铜、蒸汽的时长和设备瓶颈；保留内容包可替换性 |
+| P0 | 存档迁移接口 | 明确 schema 演进步骤，避免下一次改状态模型时只能隔离旧档 |
+| P1 | 独立仓/管网/蒸汽网络 | 将共享库存升级为有容量与连接关系的模型，这是最接近 GTNH 体验的增量 |
+| P1 | 研究/任务系统 | 用里程碑之外的解锁条件消耗中间品，让“套娃”产生更多中短期目标 |
+| P1 | 导入导出、多个存档槽、SQLite 仓储 | 面向长期可玩性与数据安全 |
+| P2 | SVG 美术与音效、设置页 | 将 `icon` 从 emoji 迁移到 SVG 标识符；提供声音/动画开关 |
+| P2 | 桌面安装体验（PWA）、国际化 | 当前中文界面与 PC 桌面布局已可用；桌面 PWA/多语言在内容稳定后再做 |
+
+### 13.3 关键决策记录
+
+| 编号 | 决策 | 原因 |
+|---|---|---|
+| D1 | 模块化单体（core + server） | 单玩家、纯内存模拟；减少部署与一致性的复杂度，同时保证规则可独立测试 |
+| D2 | 请求驱动推进，定时器只负责写盘 | 让浏览器关闭与服务停机使用同一离线规则，避免自动存档绕过 8 小时上限 |
+| D3 | 内容类型用带 ID 的 Java record + 启动校验 | 类型清晰、无需运行时 schema 库；内容错误在启动时汇总暴露 |
+| D4 | 事件驱动式按周期完成推进 | 不按真实毫秒逐帧跑；离线几小时可在一次请求内结算，分块结果确定 |
+| D5 | 里程碑手动领取 | 晋级是玩家可感知的仪式与明确节点，同时便于 UI 告知解锁内容 |
+| D6 | 第一版共享库存、蒸汽当普通物品 | 先验证“多层套娃”的流程与界面，不在第一版就实现物流/流体系统 |
+| D7 | JSON 文件 + `.bak` + 坏档隔离 | 运行零基础设施依赖；数据损坏时有恢复余地；仓库接口可替换为数据库 |
+| D8 | 原生 HTML/CSS/JS 薄客户端 | 以 Java 为主，避免在框架与前端工具链上分散第一阶段精力；所有内容由目录渲染 |
+
+## 14. 代码索引
+
+- 规则引擎：[GameEngine.java](../game-core/src/main/java/com/gearbound/core/engine/GameEngine.java)
+- 状态模型：[GameState.java](../game-core/src/main/java/com/gearbound/core/model/GameState.java)、[MachineState.java](../game-core/src/main/java/com/gearbound/core/model/MachineState.java)
+- 内容目录与校验：[ContentCatalog.java](../game-core/src/main/java/com/gearbound/core/content/ContentCatalog.java)
+- 内置内容：[SteamAgeContentPack.java](../game-core/src/main/java/com/gearbound/core/content/SteamAgeContentPack.java)
+- 读档语义校验：[SaveStateValidator.java](../game-core/src/main/java/com/gearbound/core/save/SaveStateValidator.java)
+- 会话时钟与离线结算：[GameService.java](../game-server/src/main/java/com/gearbound/server/game/GameService.java)
+- 文件存档：[JsonFileSaveRepository.java](../game-server/src/main/java/com/gearbound/server/persistence/JsonFileSaveRepository.java)
+- 接口入口：[GameController.java](../game-server/src/main/java/com/gearbound/server/api/GameController.java)
+- 前端入口：[index.html](../game-server/src/main/resources/static/index.html)、[app.js](../game-server/src/main/resources/static/app.js)、[styles.css](../game-server/src/main/resources/static/styles.css)
+- 扩展示例测试：[FutureAgeExtensionTest.java](../game-core/src/test/java/com/gearbound/core/content/FutureAgeExtensionTest.java)
