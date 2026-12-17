@@ -1,6 +1,7 @@
 package com.gearbound.server.persistence;
 
 import com.gearbound.core.model.GameState;
+import com.gearbound.core.world.WorldState;
 
 import java.util.Objects;
 
@@ -11,13 +12,19 @@ public record SaveGame(
         int schemaVersion,
         String contentVersion,
         long savedAtEpochMillis,
-        GameState state
+        GameState state,
+        WorldState world
 ) {
 
-    public static final int CURRENT_SCHEMA_VERSION = 3;
+    public static final int CURRENT_SCHEMA_VERSION = 4;
+
+    public SaveGame(int schemaVersion, String contentVersion, long savedAtEpochMillis, GameState state) {
+        this(schemaVersion, contentVersion, savedAtEpochMillis, state, WorldState.newDefaultWorld());
+    }
 
     public SaveGame {
         Objects.requireNonNull(state, "state");
+        Objects.requireNonNull(world, "world");
         if (savedAtEpochMillis < 0) {
             throw new IllegalArgumentException("savedAtEpochMillis 不能为负");
         }

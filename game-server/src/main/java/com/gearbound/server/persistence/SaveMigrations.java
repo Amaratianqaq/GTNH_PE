@@ -1,6 +1,7 @@
 package com.gearbound.server.persistence;
 
 import com.gearbound.core.model.GameState;
+import com.gearbound.core.world.WorldState;
 
 import java.util.Map;
 import java.util.Set;
@@ -41,7 +42,8 @@ final class SaveMigrations {
                 SaveGame.CURRENT_SCHEMA_VERSION,
                 legacy.contentVersion(),
                 legacy.savedAtEpochMillis(),
-                migrated
+                migrated,
+                WorldState.newDefaultWorld()
         );
     }
 
@@ -73,7 +75,27 @@ final class SaveMigrations {
                 SaveGame.CURRENT_SCHEMA_VERSION,
                 legacy.contentVersion(),
                 legacy.savedAtEpochMillis(),
-                migrated
+                migrated,
+                WorldState.newDefaultWorld()
+        );
+    }
+
+    static SaveGame fromV3(LegacySaveV3.SaveGame legacy) {
+        if (legacy == null) {
+            throw new SaveLoadException("v3 存档信封为空");
+        }
+        if (legacy.schemaVersion() != 3) {
+            throw new SaveLoadException("不是 schemaVersion=3 的存档：" + legacy.schemaVersion());
+        }
+        if (legacy.state() == null) {
+            throw new SaveLoadException("v3 存档缺少 state");
+        }
+        return new SaveGame(
+                SaveGame.CURRENT_SCHEMA_VERSION,
+                legacy.contentVersion(),
+                legacy.savedAtEpochMillis(),
+                legacy.state(),
+                WorldState.newDefaultWorld()
         );
     }
 }

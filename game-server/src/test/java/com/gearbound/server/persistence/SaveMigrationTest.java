@@ -5,6 +5,9 @@ import com.gearbound.core.content.ContentCatalog;
 import com.gearbound.core.model.GameState;
 import com.gearbound.core.model.MachineState;
 import com.gearbound.core.save.SaveStateValidator;
+import com.gearbound.core.world.WorldGeometry;
+import com.gearbound.core.world.WorldState;
+import com.gearbound.core.world.WorldStateValidator;
 import com.gearbound.server.config.GameProperties;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -189,5 +192,52 @@ class SaveMigrationTest {
 
         repository.save(loaded);
         assertEquals(loaded, repository.load().orElseThrow());
+    }
+
+    @Test
+    void v3SaveIsMigratedToV4WithDefaultDeterministicWorld() throws IOException {
+        Path savePath = tempDir.resolve("legacy-v3.json");
+        GameState state = new GameState(
+                "frontier", "gather_wood", 500,
+                Map.of("wood", 3L), Map.of("wood", 5L),
+                List.of(), Set.of(), null, 0, Map.of(), Set.of("q_first_wood"));
+        LegacySaveV3.SaveGame legacy = new LegacySaveV3.SaveGame(
+                3, "steam-age/1", 1_700_000_000_000L, state);
+        objectMapper.writeValue(savePath.toFile(), legacy);
+        GameProperties properties = new GameProperties(savePath.toString(), 1_000, 28_800, 30, 15_000, 550);
+        JsonFileSaveRepository repository = new JsonFileSaveRepository(objectMapper, properties);
+
+        SaveGame loaded = repository.load().orElseThrow();
+
+        assertEquals(SaveGame.CURRENT_SCHEMA_VERSION, loaded.schemaVersion());
+        assertEquals(state, loaded.state());
+        assertEquals(WorldState.newDefaultWorld(), loaded.world());
+        assertEquals(WorldGeometry.DEFAULT_SEED, loaded.world().seed());
+        assertEquals(Set.of("2:2"), loaded.world().visitedChunks());
+        assertDoesNotThrow(() -> SaveStateValidator.validate(loaded.state(), ContentCatalog.steamAge()));
+        assertDoesNotThrow(() -> WorldStateValidator.validate(loaded.world()));
+        repository.save(loaded);
+        assertEquals(loaded, repository.load().orElseThrow());
+    }
+
+    @Test
+    void v4WorldStateWithPlayerVisitsAndTileOverridesRoundTrips() throws IOException {
+        Path savePath = tempDir.resolve("world-v4.json");
+        WorldState world = new WorldState(99L, 81, 80, Set.of("2:2"),
+                Map.of("74,80", "grass", "80,80", "grass"), 1_200L);
+        SaveGame save = new SaveGame(SaveGame.CURRENT_SCHEMA_VERSION, "steam-age/1",
+                1_700_000_000_000L, GameState.initial("frontier"), world);
+        GameProperties properties = new GameProperties(savePath.toString(), 1_000, 28_800, 30, 15_000, 550);
+        JsonFileSaveRepository repository = new JsonFileSaveRepository(objectMapper, properties);
+
+        repository.save(save);
+        SaveGame loaded = repository.load().orElseThrow();
+
+        assertEquals(save, loaded);
+        assertEquals(world, loaded.world());
+        assertEquals(81, loaded.world().playerX());
+        assertEquals("grass", loaded.world().tileOverrides().get("74,80"));
+        assertEquals(1_200L, loaded.world().worldTicks());
+        assertDoesNotThrow(() -> WorldStateValidator.validate(loaded.world()));
     }
 }

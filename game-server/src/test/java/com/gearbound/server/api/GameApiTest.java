@@ -52,7 +52,7 @@ class GameApiTest {
         assertEquals(HttpStatus.OK, catalogResponse.getStatusCode());
         JsonNode catalog = objectMapper.readTree(catalogResponse.getBody());
         assertEquals("steam-age/1", catalog.path("contentVersion").asText());
-        assertEquals(3, catalog.path("saveSchemaVersion").asInt());
+        assertEquals(4, catalog.path("saveSchemaVersion").asInt());
         assertEquals(3, catalog.path("ages").size());
         assertEquals("steam", catalog.path("ages").get(2).path("id").asText());
         assertEquals("buildingCount", catalog.path("milestones").get(0)

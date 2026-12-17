@@ -4,6 +4,8 @@ import com.gearbound.core.content.ContentCatalog;
 import com.gearbound.core.engine.AdvanceOutcome;
 import com.gearbound.core.engine.GameEngine;
 import com.gearbound.core.model.GameState;
+import com.gearbound.core.world.WorldState;
+import com.gearbound.core.world.WorldStateValidator;
 import com.gearbound.core.save.SaveStateValidator;
 import com.gearbound.core.save.SaveValidationException;
 import com.gearbound.server.api.OfflineReportResponse;
@@ -42,6 +44,7 @@ public class GameService {
     private final Clock clock;
 
     private GameState state;
+    private WorldState world;
     private long lastSimulatedAtEpochMillis;
     private OfflineReport pendingReport;
     private boolean dirty;
@@ -63,6 +66,7 @@ public class GameService {
         }
         long now = clock.millis();
         GameState loadedState = null;
+        WorldState loadedWorld = null;
         long loadedAt = now;
         try {
             Optional<SaveGame> maybeSave = repository.load();
@@ -73,7 +77,9 @@ public class GameService {
                             + "，当前版本为 " + SaveGame.CURRENT_SCHEMA_VERSION);
                 }
                 SaveStateValidator.validate(save.state(), catalog);
+                WorldStateValidator.validate(save.world());
                 loadedState = save.state();
+                loadedWorld = save.world();
                 loadedAt = Math.min(save.savedAtEpochMillis(), now);
                 if (save.savedAtEpochMillis() > now) {
                     log.warn("Save timestamp is ahead of the system clock; clamping the offline start to now");
@@ -89,9 +95,11 @@ public class GameService {
 
         if (loadedState == null) {
             state = engine.newState();
+            world = WorldState.newDefaultWorld();
             lastSimulatedAtEpochMillis = now;
         } else {
             state = loadedState;
+            world = loadedWorld;
             lastSimulatedAtEpochMillis = loadedAt;
         }
         pendingReport = null;
@@ -211,7 +219,8 @@ public class GameService {
                 SaveGame.CURRENT_SCHEMA_VERSION,
                 catalog.contentVersion(),
                 lastSimulatedAtEpochMillis,
-                state
+                state,
+                world
         ));
         dirty = false;
     }

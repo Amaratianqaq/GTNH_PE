@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 |---|---|
-| 文档版本 | 1.3（v0.2.0 发布：S1.1–S1.13 石器纵切 + 任务书 + 平衡报告/发布迁移说明） |
+| 文档版本 | 1.4（v0.2.0 发布 + W1.2 世界模型/生成器 + W1.3 schema v4） |
 | 编写日期 | 2026-12-17 |
 | 当前内容范围 | 荒野手作 → 青铜时代 → 蒸汽时代 → 第一枚蒸汽核心 |
 | 技术基线 | Java 21、Spring Boot 3.5.16、原生 HTML/CSS/ES Module、Maven 多模块 |
@@ -391,15 +391,23 @@ return ContentCatalog.from("steam-age/1+electric-age/1",
 
 ### 7.4 存档兼容规则
 
-- 追加内容、追加可选展示字段：保持当前 `schemaVersion = 3` 即可；旧档迁移到 v3 后仅凭既有 ID 继续读取。
+- 追加内容、追加可选展示字段：保持当前 `schemaVersion = 4` 即可；旧档迁移到 v4 后仅凭既有 ID 继续读取。
 - 修改状态结构、条件语义或删除/重命名 ID：提升 `SaveGame.CURRENT_SCHEMA_VERSION`，先实现迁移，再交给 `SaveStateValidator`。
-- 已实现 v1→v2→v3 链式迁移：`JsonFileSaveRepository` 按 `schemaVersion` 分流，v1 读入 `LegacySaveV1` 后由 `SaveMigrations.fromV1` 补默认值，v2 读入 `LegacySaveV2` 后由 `fromV2` 补 `claimedQuests` 空集；未知版本仍被拒绝并走坏档隔离。S1.11 的 v3 是任务领取状态；W1.3 将在此之后提供 v3→v4（世界状态）并链式兼容旧档。
+- 已实现 v1→v2→v3→v4 链式迁移：`JsonFileSaveRepository` 按 `schemaVersion` 分流，v1 读入 `LegacySaveV1`，v2 读入 `LegacySaveV2`，v3 读入 `LegacySaveV3`；`SaveMigrations.fromV1/fromV2/fromV3` 最后都补默认确定性世界（默认种子20261217，出生点80,80，访问区块2:2）并写回 v4。未知版本仍被拒绝并走坏档隔离。`SaveGame.world` 是 `GameState` 的兄弟字段；`GameState`/`GameEngine` 仍是 v3 卡片状态不变。
 
 - `SaveGame.contentVersion` 仅记录写出时的内容版本，读档时以“当前目录 + 状态校验”为准，不要求字符串完全相等。
 
 ### 7.5 S1.12 节奏旋钮
 
 `ContentCatalog.Builder.durationScalePercent` 在登记时等比缩放 `GatherActionDef`、`RecipeDef`、`CraftingRecipeDef`、`OreSiteDef` 的周期，缩放发生于目录校验前（矿点与行动仍一致）；`ContentCatalog.steamAge(int)` 是内置目录入口，`steamAge()` 等价于 100% 基准。服务器由 `gearbound.duration-scale-percent` 控制，默认 **550**（实际周期 = `round(基础×5.5)`），成本/产出/比例/存档结构不变。`StoneAgeBalanceSimulator` 用同一目录运行积极、放置、偏科三种策略，结果见 [S1.12 平衡报告](balance/stone-age-s1.12.md)。前端从 `/api/catalog` 收到的所有 `durationMillis` 已是缩放后的实际值，进度插值不需要额外换算。
+
+### 7.6 W1.2/W1.3 世界模型（core 已落地，尚无 REST/Canvas）
+
+- `WorldGeometry`：tile 32 逻辑像素、区块32×32、5×5区块=160×160、出生点(80,80)、默认种子20261217。
+- `WorldTile`：草/水/沙/沙砾/黏土/石/树/铜露头/锡露头/熔岩，带颜色、可走性、resourceId/harvestActionId（后续地图采集复用现有行动）。
+- `WorldState`：`seed, playerX, playerY, visitedChunks, tileOverrides, worldTicks`；`tileAt` 先看覆盖再看纯函数生成；`withPlayer`/`withOverride` 返回不可变副本。
+- `WorldGenerator`：seed+坐标纯函数（连续值噪声）；出生区块清空区保底水/沙/黏土/沙砾/石/树/铜/锡/熔岩且可从出生点步行靠近；出生区外的十字 GRASS 走廊避免种子随机封死探索；邻区块高度/湿度连续。`WorldGeneratorTest` 4 项（含100 seeds）与 `WorldStateValidatorTest` 2 项。
+- `SaveGame.world` 持久化与 `GameService` 持有；`WorldStateValidator` 校验边界/键格式/未知瓦片/负 worldTicks。尚无 `GET /api/world`、移动、Canvas、真实多方块、容器、怪物（W1.4 及之后）。
 
 ## 8. HTTP 接口设计
 
@@ -592,7 +600,7 @@ return ContentCatalog.from("steam-age/1+electric-age/1",
 
 ### 12.1 自动化测试（随 `mvn test` 运行）
 
-共 **80** 个 JUnit 5 测试：
+共 **88** 个 JUnit 5 测试：
 
 | 测试类 | 数量 | 覆盖内容 |
 |---|---:|---|
@@ -611,11 +619,13 @@ return ContentCatalog.from("steam-age/1+electric-age/1",
 | `QuestBookTest` | 4 | 内置 11 个任务（6 主线+5 可选）及奖励/下一步；至少两条可并行推进，领取后下一步推进且重复领取报 ALREADY_CLAIMED；可选任务未达成/锁定不发放，领取奖励同时进入库存与累计；纯数据追加任务可用且坏任务数据被目录校验拒绝 |
 | `BronzeClosureTest` | 3 | `bronze_age` 新要求为冶炼炉×1 + 累计青铜锭×4；旧线工坊不再完成任务；新冶炼炉路线铸出 4 青铜锭并 claim 到 bronze；三种旧线建筑 legacy=true 且旧配方仍在 |
 | `GameEngineTest` | 10 | 新档初始态；采集挂机与切换；设备扣料/待机；暂停保留与恢复；换配方重置；成本/上限/解锁校验；600 秒一次推进 vs 600 次分块完全一致；青铜与蒸汽里程碑；库存饱和 |
-| `GameApiTest` | 1 | Spring 上下文启动；目录包含条件类型、11 个 quests 与其它列表；schema 3、state.claimedQuests 与 claim-quest 新命令（含未达成/未知任务）；材料不足、锁定、缺字段、未知对象与未知工具的 HTTP 状态码与错误码；首页 HTML 可达 |
+| `GameApiTest` | 1 | Spring 上下文启动；目录包含条件类型、11 个 quests 与其它列表；schema 4、state.claimedQuests 与 claim-quest 新命令（含未达成/未知任务）；材料不足、锁定、缺字段、未知对象与未知工具的 HTTP 状态码与错误码；首页 HTML 可达 |
 | `GameServiceTest` | 8 | 选择行动持久化与重载；10 分钟 / 10 小时离线报告与 8 小时封顶；20 小时停机后的重启结算；自动存档不推进时间；空转新档不弹空离线报告；启动时迁移 v1 存档；离线制作工具进入报告与工具状态；坏档 JSON 隔离 |
-| `SaveMigrationTest` | 5 | v1 旧信封迁移为当前 schema 并补空字段；当前 v3 带工具耐久与 claimedQuests 的 roundtrip；v2 旧信封→v3 补空 claimedQuests 并经校验；v1 旧线存档（bronze、三台旧线设备、已领取 bronze_age）迁移后通过校验；不支持的 schema 版本被拒绝 |
+| `SaveMigrationTest` | 7 | v1/v2→v4 迁移并补默认世界；v3→v4 保留 claimedQuests 并加默认确定性世界；v4 带工具/任务/自定义世界 roundtrip；v1 旧线存档迁移后校验；不支持的 schema 版本被拒绝 |
 | `StoneAgeBalanceTest` | 3 | 积极策略：实际×5.5 的时长缩放、63.70 分钟落在 45–70、事件预算/±25%、最长推进 44s、最少开放目标2、同输入重跑完全可复现；放置策略阶段间各离开10分钟×7，125.60分钟≤8h；偏科无任何工具/焦炉/探测器仍23.13分钟到 bronze，无死局 |
 | `BalanceDesignConstraintsTest` | 1 | 铜/锡矿点供给 vs 冶炼炉熔化、原木供给 vs 2台焦炉、木炭供给 vs 2台粗炼炉均 ≥1.2×；3熔融铜+1熔融锡=4熔融青铜=4青铜锭单位守恒；积极玩家手工占用在50–80%留出切换余量 |
+| `WorldGeneratorTest` | 4 | 世界几何/默认种子/出生点；100 seeds 出生区块保底水/沙/黏土/沙砾/石/树/铜/锡/熔岩且可从出生点步行靠近；同种子快照相等/异种子不同/越界拒绝；跨区块高度/湿度边界连续 |
+| `WorldStateValidatorTest` | 2 | withPlayer 访问新区块、withOverride 覆盖生成器瓦片；玩家越界/区块越界或坏键/未知瓦片/坏覆盖键/负worldTicks被校验汇总拒绝 |
 
 测试全部通过，构建命令：`mvn test`（`mvn clean package` 会同时重新运行它们并产出可执行 jar）。
 
@@ -649,9 +659,9 @@ return ContentCatalog.from("steam-age/1+electric-age/1",
 
 1. **只有共享库存**。设备没有独立输入/输出仓，也不能指定“先把原料给哪台”；争用按实例顺序贪心。这简化了物流，却限制了真实工厂的分流策略，下一阶段最值得升级。
 2. **蒸汽只是普通物品**。没有压力、管网、温度或流体守恒的空间维度；锅炉和锻锤通过同一库存竞争。这足以验证蒸汽时代的资源链，但不等同于 GTNH 的完整蒸汽机械体系。
-3. **手工行动无技能/随机性，石器尚未接上真实地图与多方块摆放**。行动仍是固定周期固定产出；起手资源到青铜收束的完整荒野流程（工具、熔炉/研钵、焦炉、勘探、冶炼炉与 3×3 蓝图元数据、铁制工具与条件零件、青铜收束里程碑、任务书与下一步提示）已可玩；第 11 轮按默认 A 与低风险旧线变体执行（三章保留；旧 `kiln/smelter/workshop` 保留并标旧线，不隐藏，旧线青铜工坊仍产出后期青铜零件），若改选 D1=B/隐藏旧线需另做迁移。`OreSiteDef` 只提供内容定义，**没有世界坐标、矿点实体或地图探索**；焦炉/冶炼炉的 3×3 蓝图目前只做形状/引用校验与 UI 展示，**不要求真实摆放或成形校验**（W1.8/W1.13a/W1.13b），青铜斧/镐头铸件尚未进入工具装配，新增铁零件也尚未接入旧蒸汽机器。S1.12 已用真实引擎策略模拟确认无死局与首轮首通时间，S1.13 收尾/W 轨仍在后续。共享库存无容量上限，满载停机仍待 W1.9/W1.13a 的容器/结构接线。若要做“梅尔沃式技能等级”，需要新增状态与存档迁移。
+3. **手工行动无技能/随机性，世界仍只有 core 模型、尚未接 REST/Canvas 与多方块摆放**。行动仍是固定周期固定产出；起手资源到青铜收束的完整荒野流程（工具、熔炉/研钵、焦炉、勘探、冶炼炉与 3×3 蓝图元数据、铁制工具与条件零件、青铜收束里程碑、任务书与下一步提示）已可玩；第 11 轮按默认 A 与低风险旧线变体执行（三章保留；旧 `kiln/smelter/workshop` 保留并标旧线，不隐藏，旧线青铜工坊仍产出后期青铜零件），若改选 D1=B/隐藏旧线需另做迁移。W1.2/W1.3 已有 `WorldState`/`WorldGenerator` 和 schema v4 持久化（确定性有限160×160世界/出生保底/区块访问/瓦片覆盖），但**尚无 `GET /api/world`、移动/采集 API、Canvas 页面、真实多方块、世界容器与怪物**（W1.4 起）；焦炉/冶炼炉的 3×3 蓝图只做形状/引用校验与 UI 展示，不要求真实摆放（W1.8/W1.13）。S1.12 已用真实引擎策略模拟确认无死局与首轮首通时间。共享库存无容量上限，满载停机仍待 W1.9/W1.13a；若要做“梅尔沃式技能等级”，需要新增状态与存档迁移。
 4. **单存档且无导入导出**。玩家想保留多个世界只能手工复制文件。写盘失败时的错误提示清楚，但没有自动重试队列。
-5. **存档迁移覆盖 v1→v2→v3**。未知版本仍隔离；后续每次 schema 升级（例如 W1.3 的 v4）都必须新增显式迁移、链式升级与回归测试，不能只改版本号。
+5. **存档迁移覆盖 v1→v2→v3→v4**。v4 的 `SaveGame.world` 为兄弟字段，v1/v2/v3 迁移都补默认世界；未知版本仍隔离；后续每次 schema 升级都必须新增显式迁移、链式升级与回归测试，不能只改版本号。
 6. **数值已完成首轮统一调参，不是长期平衡的终点**。S1.12 用统一 ×5.5 时长系数把积极首通从 11.58 调到 63.70 分钟，并记录三种策略、机器链供需比与手工瓶颈；成本/产出仍沿用原型，后续若逐项调整需要重跑 [S1.12 平衡报告](balance/stone-age-s1.12.md) 的模拟器与约束断言。
 7. **单机本地假设**。无鉴权、无公网加固；只适合 `127.0.0.1` 的个人使用。
 8. **emoji 依赖系统字体**。不同操作系统的 emoji 外观有差异；正式美术阶段应替换为 SVG 或图标字体。

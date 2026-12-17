@@ -1,5 +1,12 @@
 # 更新日志
 
+## 未发布 · W 轨（W1.1–W1.3，2026-12-17 收工检查点）
+
+- W1.1：[ADR 0002 世界架构](docs/adr/0002-world-map-architecture.md)（俯视32px瓦片、32×32区块、5×5有限世界、REST权威、离线冻结）。
+- W1.2：core `WorldState`/`WorldTile`/`WorldGeometry`/`WorldGenerator`；确定性 seed+坐标生成、出生区块保底资源、100 seeds 可步行接近、跨区块高度/湿度连续。
+- W1.3：`SaveGame.world` 兄弟字段，schema **v4**；`LegacySaveV3` 与 `fromV3`；v1/v2/v3 链式迁移补默认世界；`WorldStateValidator` 与 `GameService` 持有并持久化世界；当前 **88** 项测试（core72+server16）。
+- **尚无** `GET /api/world`、移动/采集 API、世界 Canvas、真实多方块、容器或怪物；下一步 W1.4。详见 [2026-12-17 交付与交接](docs/handoff/2026-12-17.md)。
+
 ## v0.2.0 · 石器纵切（2026-12-17，S1.13）
 
 本版把「荒野手作」从早期框架补成一条可玩的石器—青铜纵切，并完成首轮平衡调参。2D 开放世界地图（W 轨）尚未包含，随后开始。
