@@ -58,13 +58,16 @@ class GameApiTest {
                 .path("requirements").get(0).path("type").asText());
         assertEquals(1000, catalog.path("tickMillis").asLong());
         assertEquals(28800, catalog.path("offlineCapSeconds").asLong());
-        assertEquals(4, catalog.path("tools").size());
+        assertEquals(5, catalog.path("tools").size());
         assertEquals(2, catalog.path("craftingStations").size());
-        assertEquals(9, catalog.path("craftingRecipes").size());
+        assertEquals(10, catalog.path("craftingRecipes").size());
         assertTrue(catalog.path("tools").findValuesAsText("id").contains("flint_pickaxe"));
         assertTrue(catalog.path("craftingRecipes").findValuesAsText("id").contains("knap_flint"));
         assertEquals(1, catalog.path("structureBlueprints").size());
         assertTrue(catalog.path("buildings").findValuesAsText("blueprintId").contains("coke_oven_blueprint"));
+        assertEquals(6, catalog.path("oreSites").size());
+        assertTrue(catalog.path("oreSites").findValuesAsText("id").contains("copper_outcrop"));
+        assertTrue(catalog.path("oreSites").findValuesAsText("id").contains("tin_vein"));
 
         JsonNode initial = readState(rest.getForEntity("/api/state", String.class));
         assertEquals("frontier", initial.path("ageId").asText());

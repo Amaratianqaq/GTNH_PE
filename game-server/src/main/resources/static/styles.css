@@ -2710,6 +2710,59 @@ body.modal-open {
     border-color: rgba(240, 150, 131, 0.22);
 }
 
+.ore-sites-section {
+    margin-top: 24px;
+}
+
+.ore-sites-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 12px;
+}
+
+.ore-site-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 15px;
+    border: 1px solid var(--line-soft);
+    border-radius: 14px;
+    background: rgba(16, 28, 37, 0.6);
+}
+
+.ore-site-card.is-guaranteed {
+    border-color: rgba(226, 180, 85, 0.25);
+    background: linear-gradient(155deg, rgba(226, 180, 85, 0.06), rgba(16, 28, 37, 0.65));
+}
+
+.ore-site-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.ore-site-copy {
+    flex: 1;
+    min-width: 0;
+}
+
+.ore-site-copy h3 {
+    margin: 0;
+    font-size: 15px;
+}
+
+.ore-site-copy p {
+    margin: 4px 0 0;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.ore-site-meta {
+    color: var(--text-soft);
+    font-size: 12px;
+}
+
 .craft-station {
     margin-top: 22px;
 }

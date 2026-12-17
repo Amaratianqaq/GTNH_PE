@@ -579,11 +579,46 @@ function actionsView() {
         <span>同一时间只进行一项 · 切换会清空当前进度</span>
     </div>
     <div class="action-grid">${actions.map(actionCardHtml).join('')}</div>
+    ${oreSitesHtml()}
     <div class="tip-strip">
         <span class="tip-mark">提示</span>
         <p>先选「伐木」「挖取沙砾」，到<button class="inline-link" type="button" data-tab="crafting">手工制作</button>劈木板、削木棍、打制燧石；再到<button class="inline-link" type="button" data-tab="workshop">工坊产线</button>建工作台，做第一把斧或镐。工具会解锁更快的手工行动；再挖取黏土、取沙，用石块+黏土建熔炉、石块+燧石做研钵，木火能炼铜锡、烧砖，最后生炭窑。</p>
     </div>`;
     return html;
+}
+
+function oreSitesHtml() {
+    const sites = app.catalog.oreSites ?? [];
+    if (sites.length === 0) {
+        return '';
+    }
+    const typeNames = { outcrop: '保底露头', small_ore: '小矿', vein: '矿脉点' };
+    const cards = sites.map((site) => {
+        const resource = app.maps.resources.get(site.resourceId);
+        const kind = typeNames[site.siteType] || site.siteType;
+        return `<article class="ore-site-card ${site.guaranteedInStartingArea ? 'is-guaranteed' : ''}">
+            <div class="ore-site-head">
+                <div class="emoji-tile" aria-hidden="true">${site.icon}</div>
+                <div class="ore-site-copy">
+                    <div class="title-line">
+                        <h3>${esc(site.name)}</h3>
+                        <span class="tag">${esc(kind)}</span>
+                        ${site.guaranteedInStartingArea ? '<span class="tag tag-claimed">出生区保底</span>' : ''}
+                    </div>
+                    <p>${esc(site.description)}</p>
+                </div>
+            </div>
+            <div class="ore-site-meta">每次 ${resource?.icon || '•'} ${esc(resource?.name || site.resourceId)} ×${site.yieldPerHarvest} · ${esc(fmtDuration(site.harvestDurationMillis))}</div>
+            <div class="craft-tools-row"><span>工具要求</span>${toolRequirementChips(site)}</div>
+        </article>`;
+    }).join('');
+    return `<section class="ore-sites-section">
+        <div class="section-bar">
+            <h3>勘探情报</h3>
+            <span>${sites.length} 处已知矿点 · 当前行动与未来地图共用同一份定义</span>
+        </div>
+        <div class="ore-sites-grid">${cards}</div>
+    </section>`;
 }
 
 function onboardingHtml() {
@@ -1482,7 +1517,7 @@ function helpModalHtml() {
             <p class="eyebrow">玩法说明</p>
             <h2 id="help-title">把双手交给机器</h2>
             <div class="help-grid">
-                <article><span class="help-number">01</span><h3>采集、打制与工具</h3><p>伐木、挖取沙砾、取沙、挖黏土、采石、拾矿会自动循环；同一时间只进行一项。在「手工制作」把三捧沙砾打成一块燧石，原木劈成木板、木棍；工具在采集/制作周期开始时扣耐久，损坏后可以修理。研钵把沙砾出燧石提升到 2:1；熔炉用木材作燃料，炼铜锡、烧砖与焦炉砖。焦炉砖可搭焦炉，干馏木炭并收集杂酚油、炼焦煤；杂酚油加木棍与纤维可扎火把。</p></article>
+                <article><span class="help-number">01</span><h3>采集、打制与工具</h3><p>伐木、挖取沙砾、取沙、挖黏土、采石、拾矿会自动循环；同一时间只进行一项。在「手工制作」把三捧沙砾打成一块燧石，原木劈成木板、木棍；工具在采集/制作周期开始时扣耐久，损坏后可以修理。研钵把沙砾出燧石提升到 2:1；熔炉用木材作燃料，炼铜锡、烧砖与焦炉砖。焦炉砖可搭焦炉，干馏木炭并收集杂酚油、炼焦煤；杂酚油加木棍与纤维可扎火把。铜锭、燧石、木板与木棍还能做矿物探测器，缩短铜锡小矿/矿脉的采集周期。</p></article>
                 <article><span class="help-number">02</span><h3>建工作台与设备，选择配方</h3><p>在工坊建工作台，解锁木制/燧石工具与更快的劈板配方；建好的设备从共享材料库扣输入，完成周期后入库输出，原料不足就待机，可以暂停、继续，也可以建多台。</p></article>
                 <article><span class="help-number">03</span><h3>领取里程碑，进入下一时代</h3><p>时代里程碑列出明确的时代推进条件。达成后手动领取，立即解锁新行动、设备和配方。当前内容包从荒野手作推进到蒸汽时代，再到蒸汽核心。</p></article>
                 <article><span class="help-number">04</span><h3>关掉页面也会继续</h3><p>进度按本地服务的最后一次同步向前结算，离线效率 100%，最多计入 ${esc(cap)}。超过上限的时长会跳过，并在回来时明确告诉你。</p></article>

@@ -29,6 +29,7 @@ public final class ContentCatalog {
     private final List<CraftingStationDef> craftingStations;
     private final List<CraftingRecipeDef> craftingRecipes;
     private final List<StructureBlueprintDef> structureBlueprints;
+    private final List<OreSiteDef> oreSites;
     private final Map<String, AgeDef> agesById;
     private final Map<String, ResourceDef> resourcesById;
     private final Map<String, GatherActionDef> actionsById;
@@ -39,6 +40,7 @@ public final class ContentCatalog {
     private final Map<String, CraftingStationDef> craftingStationsById;
     private final Map<String, CraftingRecipeDef> craftingRecipesById;
     private final Map<String, StructureBlueprintDef> structureBlueprintsById;
+    private final Map<String, OreSiteDef> oreSitesById;
 
     private ContentCatalog(
             String contentVersion,
@@ -51,7 +53,8 @@ public final class ContentCatalog {
             List<ToolDef> tools,
             List<CraftingStationDef> craftingStations,
             List<CraftingRecipeDef> craftingRecipes,
-            List<StructureBlueprintDef> structureBlueprints
+            List<StructureBlueprintDef> structureBlueprints,
+            List<OreSiteDef> oreSites
     ) {
         this.contentVersion = contentVersion;
         this.ages = List.copyOf(ages);
@@ -64,6 +67,7 @@ public final class ContentCatalog {
         this.craftingStations = List.copyOf(craftingStations);
         this.craftingRecipes = List.copyOf(craftingRecipes);
         this.structureBlueprints = List.copyOf(structureBlueprints);
+        this.oreSites = List.copyOf(oreSites);
         this.agesById = index(this.ages, AgeDef::id);
         this.resourcesById = index(this.resources, ResourceDef::id);
         this.actionsById = index(this.actions, GatherActionDef::id);
@@ -74,6 +78,7 @@ public final class ContentCatalog {
         this.craftingStationsById = index(this.craftingStations, CraftingStationDef::id);
         this.craftingRecipesById = index(this.craftingRecipes, CraftingRecipeDef::id);
         this.structureBlueprintsById = index(this.structureBlueprints, StructureBlueprintDef::id);
+        this.oreSitesById = index(this.oreSites, OreSiteDef::id);
     }
 
     public static ContentCatalog steamAge() {
@@ -140,6 +145,10 @@ public final class ContentCatalog {
         return structureBlueprints;
     }
 
+    public List<OreSiteDef> oreSites() {
+        return oreSites;
+    }
+
     public String initialAgeId() {
         return ages.getFirst().id();
     }
@@ -182,6 +191,10 @@ public final class ContentCatalog {
 
     public Optional<StructureBlueprintDef> findStructureBlueprint(String id) {
         return Optional.ofNullable(structureBlueprintsById.get(id));
+    }
+
+    public Optional<OreSiteDef> findOreSite(String id) {
+        return Optional.ofNullable(oreSitesById.get(id));
     }
 
     public Optional<AgeDef> nextAge(String currentAgeId) {
@@ -229,6 +242,7 @@ public final class ContentCatalog {
         private final Map<String, CraftingStationDef> craftingStations = new LinkedHashMap<>();
         private final Map<String, CraftingRecipeDef> craftingRecipes = new LinkedHashMap<>();
         private final Map<String, StructureBlueprintDef> structureBlueprints = new LinkedHashMap<>();
+        private final Map<String, OreSiteDef> oreSites = new LinkedHashMap<>();
 
         private Builder(String contentVersion) {
             this.contentVersion = contentVersion;
@@ -278,6 +292,10 @@ public final class ContentCatalog {
 
         public Builder structureBlueprint(StructureBlueprintDef value) {
             return put(structureBlueprints, "结构蓝图", value == null ? null : value.id(), value);
+        }
+
+        public Builder oreSite(OreSiteDef value) {
+            return put(oreSites, "矿点", value == null ? null : value.id(), value);
         }
 
         private <T> Builder put(Map<String, T> target, String kind, String id, T value) {
@@ -407,6 +425,10 @@ public final class ContentCatalog {
                 validateBlueprint(problems, orderById, blueprint);
             }
 
+            for (OreSiteDef site : oreSites.values()) {
+                validateOreSite(problems, orderById, resources, tools, actions, site);
+            }
+
             for (CraftingRecipeDef recipe : craftingRecipes.values()) {
                 requireText(problems, "制作配方 " + recipe.id(), recipe.name(), recipe.description());
                 requireAge(problems, orderById, "制作配方 " + recipe.id(), recipe.requiredAge());
@@ -483,7 +505,8 @@ public final class ContentCatalog {
                     new ArrayList<>(tools.values()),
                     new ArrayList<>(craftingStations.values()),
                     new ArrayList<>(craftingRecipes.values()),
-                    new ArrayList<>(structureBlueprints.values())
+                    new ArrayList<>(structureBlueprints.values()),
+                    new ArrayList<>(oreSites.values())
             );
         }
 
@@ -617,6 +640,55 @@ public final class ContentCatalog {
                                 + ") 引用了图例中不存在的 token：" + tokens[x]);
                     }
                 }
+            }
+        }
+
+        private static void validateOreSite(
+                List<String> problems,
+                Map<String, Integer> orderById,
+                Map<String, ResourceDef> resources,
+                Map<String, ToolDef> tools,
+                Map<String, GatherActionDef> actions,
+                OreSiteDef site
+        ) {
+            requireText(problems, "矿点 " + site.id(), site.name(), site.icon(), site.description());
+            requireAge(problems, orderById, "矿点 " + site.id(), site.requiredAge());
+            if (site.resourceId() == null || !resources.containsKey(site.resourceId())) {
+                problems.add("矿点 " + site.id() + " 引用了未知资源：" + site.resourceId());
+            }
+            if (site.siteType() == null
+                    || !Set.of("outcrop", "small_ore", "vein").contains(site.siteType())) {
+                problems.add("矿点 " + site.id() + " 的 siteType 必须是 outcrop、small_ore 或 vein");
+            }
+            if (site.yieldPerHarvest() <= 0) {
+                problems.add("矿点 " + site.id() + " 的 yieldPerHarvest 必须大于 0");
+            }
+            if (site.harvestDurationMillis() <= 0) {
+                problems.add("矿点 " + site.id() + " 的 harvestDurationMillis 必须大于 0");
+            }
+            validateToolRequirements(problems, tools, "矿点 " + site.id(), site.toolRequirements());
+            if (site.harvestActionId() == null || site.harvestActionId().isBlank()) {
+                problems.add("矿点 " + site.id() + " 的 harvestActionId 不能为空");
+                return;
+            }
+            GatherActionDef action = actions.get(site.harvestActionId());
+            if (action == null) {
+                problems.add("矿点 " + site.id() + " 引用了未知采集行动：" + site.harvestActionId());
+                return;
+            }
+            if (!Objects.equals(site.requiredAge(), action.requiredAge())) {
+                problems.add("矿点 " + site.id() + " 的解锁时代与采集行动 " + action.id() + " 不一致");
+            }
+            if (site.harvestDurationMillis() != action.durationMillis()) {
+                problems.add("矿点 " + site.id() + " 的周期与采集行动 " + action.id() + " 不一致");
+            }
+            if (!Objects.equals(site.toolRequirements(), action.toolRequirements())) {
+                problems.add("矿点 " + site.id() + " 的工具要求与采集行动 " + action.id() + " 不一致");
+            }
+            Map<String, Integer> expectedOutputs = site.resourceId() == null
+                    ? null : Map.of(site.resourceId(), site.yieldPerHarvest());
+            if (!Objects.equals(expectedOutputs, action.outputs())) {
+                problems.add("矿点 " + site.id() + " 的产出与采集行动 " + action.id() + " 不一致");
             }
         }
 

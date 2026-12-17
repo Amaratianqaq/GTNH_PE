@@ -24,6 +24,7 @@ public final class SteamAgeContentPack implements ContentPack {
         registerCraftingStations(b);
         registerCraftingRecipes(b);
         registerStructureBlueprints(b);
+        registerOreSites(b);
     }
 
     private static void registerAges(ContentCatalog.Builder b) {
@@ -105,6 +106,20 @@ public final class SteamAgeContentPack implements ContentPack {
         b.action(new GatherActionDef("quarry_with_flint_pickaxe", "燧石镐凿石", "⛏️",
                 "燧石镐才能凿开的硬岩，一次得到三块石块。",
                 "frontier", 1_800, counts("stone", 3), List.of(new ToolRequirement("pickaxe", 2))));
+        b.action(new GatherActionDef("prospect_copper", "探测铜矿点", "🧭",
+                "用矿物探测器找到富铜小矿：一次得到两块铜矿石，每次消耗 1 点探测器耐久。",
+                "frontier", 3_500, counts("copper_ore", 2), List.of(new ToolRequirement("detector", 1))));
+        b.action(new GatherActionDef("prospect_tin", "探测锡矿点", "🧭",
+                "用矿物探测器找到富锡小矿：一次得到两块锡矿石，每次消耗 1 点探测器耐久。",
+                "frontier", 4_000, counts("tin_ore", 2), List.of(new ToolRequirement("detector", 1))));
+        b.action(new GatherActionDef("vein_copper", "开采富铜矿脉", "🟠",
+                "按探测结果开采浅层铜矿脉：一次四块铜矿石；需要探测器与任意镐各消耗 1 点耐久。",
+                "frontier", 3_200, counts("copper_ore", 4),
+                List.of(new ToolRequirement("detector", 1), new ToolRequirement("pickaxe", 1))));
+        b.action(new GatherActionDef("vein_tin", "开采富锡矿脉", "⚪",
+                "按探测结果开采浅层锡矿脉：一次三块锡矿石；需要探测器与任意镐各消耗 1 点耐久。",
+                "frontier", 3_800, counts("tin_ore", 3),
+                List.of(new ToolRequirement("detector", 1), new ToolRequirement("pickaxe", 1))));
         b.action(new GatherActionDef("gather_iron", "开采·铁", "🧲", "用青铜镐开采深层铁矿。",
                 "bronze", 8_000, counts("iron_ore", 1)));
     }
@@ -247,6 +262,9 @@ public final class SteamAgeContentPack implements ContentPack {
         b.tool(new ToolDef("flint_pickaxe", "燧石镐", "⛏️",
                 "燧石镐能凿下更硬的岩层，是炉火阶段之前最可靠的采石工具。",
                 "pickaxe", 2, 64, counts("planks", 1, "flint", 1)));
+        b.tool(new ToolDef("mineral_detector", "矿物探测器", "🧭",
+                "铜锭、燧石与木棍做成的探矿针。拿在手里可探测小矿与浅层矿脉，每次采集消耗 1 点耐久。",
+                "detector", 1, 48, counts("copper_ingot", 1, "flint", 1)));
     }
 
     private static void registerCraftingStations(ContentCatalog.Builder b) {
@@ -286,6 +304,10 @@ public final class SteamAgeContentPack implements ContentPack {
         b.craftingRecipe(new CraftingRecipeDef("torch", "workbench", "扎制火把",
                 "一份杂酚油、一根木棍与一份植物纤维扎成两根火把。", "frontier", 800,
                 counts("creosote", 1, "sticks", 1, "fiber", 1), counts("torch", 2)));
+        b.craftingRecipe(new CraftingRecipeDef("mineral_detector", "workbench", "制作矿物探测器",
+                "木板、木棍、燧石与一块铜锭做成探矿针；解锁铜锡的小矿与浅层矿脉行动。", "frontier", 3_000,
+                counts("planks", 1, "sticks", 1, "flint", 1, "copper_ingot", 1),
+                counts(), List.of(), List.of("mineral_detector")));
     }
 
     private static void registerStructureBlueprints(ContentCatalog.Builder b) {
@@ -295,6 +317,35 @@ public final class SteamAgeContentPack implements ContentPack {
                 List.of("B B C", "B . B", "B B B"),
                 Map.of("B", "tag:coke_oven_brick", "C", "tag:coke_oven_controller", ".", "air"),
                 2, 0, true, true));
+    }
+
+    private static void registerOreSites(ContentCatalog.Builder b) {
+        b.oreSite(new OreSiteDef("copper_outcrop", "铜矿露头", "🟠",
+                "地表可见、能直接拾取的铜矿露头；出生区至少保证一处。",
+                "frontier", "copper_ore", "outcrop", 1, 5_000,
+                List.of(), true, "gather_copper"));
+        b.oreSite(new OreSiteDef("tin_outcrop", "锡矿露头", "⚪",
+                "地表可见、能直接拾取的锡矿露头；出生区至少保证一处。",
+                "frontier", "tin_ore", "outcrop", 1, 6_000,
+                List.of(), true, "gather_tin"));
+        b.oreSite(new OreSiteDef("copper_small_ore", "富铜小矿", "🟠",
+                "用矿物探测器锁定的富铜小矿，比露头更快产出两块铜矿石。",
+                "frontier", "copper_ore", "small_ore", 2, 3_500,
+                List.of(new ToolRequirement("detector", 1)), false, "prospect_copper"));
+        b.oreSite(new OreSiteDef("tin_small_ore", "富锡小矿", "⚪",
+                "用矿物探测器锁定的富锡小矿，比露头更快产出两块锡矿石。",
+                "frontier", "tin_ore", "small_ore", 2, 4_000,
+                List.of(new ToolRequirement("detector", 1)), false, "prospect_tin"));
+        b.oreSite(new OreSiteDef("copper_vein", "浅层铜矿脉", "🟠",
+                "需要探测器与任意镐开采的浅层铜矿脉，一次得到四块铜矿石。",
+                "frontier", "copper_ore", "vein", 4, 3_200,
+                List.of(new ToolRequirement("detector", 1), new ToolRequirement("pickaxe", 1)),
+                false, "vein_copper"));
+        b.oreSite(new OreSiteDef("tin_vein", "浅层锡矿脉", "⚪",
+                "需要探测器与任意镐开采的浅层锡矿脉，一次得到三块锡矿石。",
+                "frontier", "tin_ore", "vein", 3, 3_800,
+                List.of(new ToolRequirement("detector", 1), new ToolRequirement("pickaxe", 1)),
+                false, "vein_tin"));
     }
 
     private static Map<String, Integer> counts(Object... pairs) {

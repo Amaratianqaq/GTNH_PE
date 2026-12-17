@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 |---|---|
-| 状态 | 已采纳（S1.1 定义骨架、S1.2 制作槽/schema v2、S1.3 工具耐久与修理、S1.4 起手链与工具、S1.5 熔炉/研钵/土层材料、S1.6 焦炉/联产/火把均已落地） |
+| 状态 | 已采纳（S1.1 定义骨架、S1.2 制作槽/schema v2、S1.3 工具耐久与修理、S1.4 起手链与工具、S1.5 熔炉/研钵/土层材料、S1.6 焦炉/联产/火把、S1.7 矿点/矿物探测器均已落地） |
 | 日期 | 2026-12-17 |
 | 关联任务 | S1.1；直接影响 S1.2、S1.3、S1.6、S1.8、W1.1、W1.3、W1.8 |
 | 关联文档 | [荒野手作设计草案](../design/stone-age.md)、[任务拆分与恢复面板](../plans/wilderness-and-world-map.md) |
@@ -190,3 +190,11 @@ controller = (2, 0)，allowRotation = true，allowWallSharing = true
 - **新资源与来源**：`coal`（煤，行动 `gather_coal`，任意镐，4 秒 → 1 煤，每次耗 1 镐耐久）、`fiber`（植物纤维，行动 `gather_fiber`，徒手 2 秒 → 1 纤维）、`creosote`（杂酚油，焦炉副产物）、`coke`（焦煤）、`torch`（火把）。工作台制作配方 `torch`：杂酚油 1 + 木棍 1 + 纤维 1 → 火把 2，0.8 秒，无工具要求，可自动循环。
 - **界面**：工坊建筑卡对带 `blueprintId` 的设备显示“蓝图 3×3”标签与说明 tooltip；设备卡沿用通用 `recipeFlow`，配方箭头右侧同时展示全部资源输出（木炭×3 与杂酚油×1；焦煤）。帮助文案提到焦炉、杂酚油、焦煤和火把。
 - **验证**：新增 `CokeOvenTest`（3 项：差一根原木时整轮停机、补足后同时产出木炭 3 + 杂酚油 1 且不误计其他产物；两台焦炉并行及煤→焦煤不产杂酚油；火把消耗杂酚油/木棍/纤维的配方循环与缺料停机）；`ContentModelSkeletonTest` 补充蓝图行/图例/控制器坐标与建筑引用断言；`ContentCatalogTest` 更新为 30 资源/14 行动/11 建筑/21 设备配方/9 制作配方/1 结构蓝图，`GameApiTest` 断言焦炉蓝图经 API 暴露。完整测试共 **54** 项全部通过；无头 Chrome 真实新档检查 14 张行动卡（采煤缺镐→工具未备）、30 项材料库、11 张建筑卡、焦炉建筑“蓝图 3×3”标签，fixture 检查两台焦炉运行、两种配方的副产物与焦煤、进度条和 1440/1024 无横向溢出。
+
+### S1.7（已完成）
+
+- **矿点定义**：新增 `OreSiteDef`（id、name、icon、description、requiredAge、resourceId、siteType、yieldPerHarvest、harvestDurationMillis、toolRequirements、guaranteedInStartingArea、harvestActionId），`ContentCatalog`/Builder 增加 `oreSites()` / `oreSite(...)` / `findOreSite(...)`，`/api/catalog` 增加 `oreSites` 数组（当前 6 项；`CatalogResponse` 其余字段不变）。`OreSiteDef` 的产出、周期、工具要求、解锁时代必须与 `harvestActionId` 指向的现有 `GatherActionDef` 完全一致（目录校验会拒绝漂移）；地图轨可直接复用同一份矿点/采集定义，无需另写一套数值。
+- **6 处矿点与行动**：铜/锡 `outcrop` 露头（`gather_copper` 5 秒→1 铜矿石、`gather_tin` 6 秒→1 锡矿石，无工具；`guaranteedInStartingArea=true`，是新档确定性来源）；`small_ore` 富铜/富锡小矿（`prospect_copper` 3.5 秒→2 铜矿石、`prospect_tin` 4 秒→2 锡矿石，需要 `detector ≥1`）；`vein` 浅层铜/锡矿脉（`vein_copper` 3.2 秒→4 铜矿石、`vein_tin` 3.8 秒→3 锡矿石，需要 `detector ≥1` 且 `pickaxe ≥1`）。所有行动都是固定周期固定产出，不使用 RNG。
+- **矿物探测器**：新增 `ToolDef("mineral_detector", family="detector", tier=1, maxDurability=48, repairCost={copper_ingot 1, flint 1})`；工作台制作配方 `mineral_detector`（木板 1 + 木棍 1 + 燧石 1 + 铜锭 1 → 工具 48 耐久，3 秒）。`advance` 在每个采集周期的工具选择/耐久消耗复用 S1.3 的规则；缺探测器的探测行动停在进度 0，补工具后自动继续。存档 schema 未增加字段，仍为 v2。
+- **界面**：行动页新增「勘探情报」区（来自 `oreSites`），逐项展示矿点类型（保底露头/小矿/矿脉点）、每周期产量与时间、工具要求（缺失为红、有工具为绿）和“出生区保底”标签；探测/矿脉行动本身沿用通用行动卡与工具门槛按钮逻辑；帮助说明补充探测器配方。地图尚未上线，这里只展示/复用定义，不做世界坐标或实体。
+- **验证**：新增 `ProspectingTest`（4 项：空新档徒手可在 5/6 秒得到铜/锡，6 处矿点与对应行动产出/周期/工具要求完全一致；无探测器时探测行动等待、有探测器后 3.5/4 秒得 2 矿石且单位时间产量均优于露头；矿脉缺镐停机、有探测器+木镐时各消耗 1 耐久而铜/锡矿脉得 4/3 矿石；探测器可在工作台制作并在损坏后以铜锭+燧石修理）。`ContentModelSkeletonTest` 增加坏矿点引用/类型/产量/周期/行动不一致的错误摘要；`ContentCatalogTest` 更新为 18 行动/5 工具/10 制作配方/6 矿点，`GameApiTest` 断言 6 处矿点经 API 暴露。完整测试共 **58** 项全部通过；无头 Chrome 真实新档检查 18 张行动卡、6 张勘探情报卡与“出生区保底”标签、探测行动缺器提示，fixture 中给矿物探测器后验证行动按钮/工具带/读条切换，1440 与 1024 无横向溢出。

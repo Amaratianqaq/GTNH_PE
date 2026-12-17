@@ -122,6 +122,12 @@ class ContentModelSkeletonTest {
                 List.of(), List.of("no_such_tool", "no_such_tool")));
         builder.craftingRecipe(new CraftingRecipeDef("bad_empty_outputs", "hands", "无产出制作",
                 "用于汇总错误。", "frontier", 1_000, Map.of("wood", 1), Map.of()));
+        builder.oreSite(new OreSiteDef("bad_ore_site", "坏矿点", "🔺",
+                "用于汇总错误。", "frontier", "not_a_resource", "lava", 0, 0,
+                List.of(), true, "missing_action"));
+        builder.oreSite(new OreSiteDef("bad_ore_site_mismatch", "不一致矿点", "🔺",
+                "用于汇总错误。", "frontier", "stone", "small_ore", 5, 123,
+                List.of(), false, "gather_copper"));
 
         ContentValidationException error = assertThrows(ContentValidationException.class, builder::build);
         String message = error.getMessage();
@@ -144,5 +150,12 @@ class ContentModelSkeletonTest {
         assertTrue(message.contains("toolOutputs 引用了未知工具：no_such_tool"));
         assertTrue(message.contains("toolOutputs 重复工具：no_such_tool"));
         assertTrue(message.contains("outputs 与 toolOutputs 至少需要一项"));
+        assertTrue(message.contains("矿点 bad_ore_site 引用了未知资源：not_a_resource"));
+        assertTrue(message.contains("siteType 必须是 outcrop、small_ore 或 vein"));
+        assertTrue(message.contains("yieldPerHarvest 必须大于 0"));
+        assertTrue(message.contains("harvestDurationMillis 必须大于 0"));
+        assertTrue(message.contains("矿点 bad_ore_site 引用了未知采集行动：missing_action"));
+        assertTrue(message.contains("矿点 bad_ore_site_mismatch 的周期与采集行动 gather_copper 不一致"));
+        assertTrue(message.contains("矿点 bad_ore_site_mismatch 的产出与采集行动 gather_copper 不一致"));
     }
 }

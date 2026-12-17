@@ -17,15 +17,16 @@ class ContentCatalogTest {
 
         assertEquals(List.of("frontier", "bronze", "steam"),
                 catalog.ages().stream().map(AgeDef::id).toList());
-        assertEquals(14, catalog.actions().size());
+        assertEquals(18, catalog.actions().size());
         assertEquals(11, catalog.buildings().size());
         assertEquals(21, catalog.recipes().size());
         assertEquals(30, catalog.resources().size());
         assertEquals(3, catalog.milestones().size());
-        assertEquals(4, catalog.tools().size());
+        assertEquals(5, catalog.tools().size());
         assertEquals(2, catalog.craftingStations().size());
-        assertEquals(9, catalog.craftingRecipes().size());
+        assertEquals(10, catalog.craftingRecipes().size());
         assertEquals(1, catalog.structureBlueprints().size());
+        assertEquals(6, catalog.oreSites().size());
         assertEquals("frontier", catalog.initialAgeId());
         assertEquals("bronze", catalog.ages().get(1).id());
         assertTrue(catalog.isUnlocked("frontier", "steam"));
