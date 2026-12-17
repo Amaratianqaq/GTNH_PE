@@ -35,7 +35,7 @@ class CraftingEngineTest {
         builder.add(new SteamAgeContentPack());
         builder.tool(new ToolDef("flint_hammer", "燧石锤", "🔨", "测试用锤。", "hammer", 1, 2));
         builder.tool(new ToolDef("stone_hammer", "石锤", "🔨", "与燧石锤同级但耐久更低。", "hammer", 1, 1));
-        builder.tool(new ToolDef("iron_hammer", "铁锤", "🔨", "更高级的测试用锤。", "hammer", 2, 5));
+        builder.tool(new ToolDef("test_iron_hammer", "铁锤", "🔨", "更高级的测试用锤。", "hammer", 2, 5));
         builder.tool(new ToolDef("flint_file", "燧石锉", "🪚", "测试用锉。", "file", 1, 2));
         builder.building(new BuildingDef("test_workbench", "工作台", "🧰",
                 "测试用制作站建筑。", "frontier", 1, Map.of("wood", 1)));
@@ -97,13 +97,13 @@ class CraftingEngineTest {
         state = engine.build(state, "test_workbench");
         state = TestGameStates.withTool(state, "flint_hammer", 2);
         state = TestGameStates.withTool(state, "stone_hammer", 1);
-        state = TestGameStates.withTool(state, "iron_hammer", 5);
+        state = TestGameStates.withTool(state, "test_iron_hammer", 5);
         state = engine.selectCrafting(state, "hammer_work");
 
         AdvanceOutcome first = engine.advance(state, 2_000);
         assertEquals(0L, first.state().toolDurability().get("stone_hammer"));
         assertEquals(2L, first.state().toolDurability().get("flint_hammer"));
-        assertEquals(5L, first.state().toolDurability().get("iron_hammer"));
+        assertEquals(5L, first.state().toolDurability().get("test_iron_hammer"));
         assertTrue(first.state().toolDurability().containsKey("stone_hammer"),
                 "损坏的工具仍应保留在持有集合中");
 
@@ -112,14 +112,14 @@ class CraftingEngineTest {
         AdvanceOutcome third = engine.advance(second.state(), 2_000);
         assertEquals(0L, third.state().toolDurability().get("flint_hammer"));
         AdvanceOutcome fourth = engine.advance(third.state(), 2_000);
-        assertEquals(4L, fourth.state().toolDurability().get("iron_hammer"));
+        assertEquals(4L, fourth.state().toolDurability().get("test_iron_hammer"));
         assertEquals(1L, fourth.gains().get("stone"));
         assertEquals(24L, fourth.state().resources().get("stone"));
 
         GameState heavy = engine.selectCrafting(fourth.state(), "heavy_work");
         AdvanceOutcome heavyDone = engine.advance(heavy, 2_000);
         assertEquals(2L, heavyDone.gains().get("stone"));
-        assertEquals(3L, heavyDone.state().toolDurability().get("iron_hammer"));
+        assertEquals(3L, heavyDone.state().toolDurability().get("test_iron_hammer"));
     }
 
     @Test
@@ -197,7 +197,7 @@ class CraftingEngineTest {
         state = engine.build(state, "test_workbench");
         state = engine.build(state, "kiln");
         state = TestGameStates.withTool(state, "flint_hammer", 2);
-        state = TestGameStates.withTool(state, "iron_hammer", 5);
+        state = TestGameStates.withTool(state, "test_iron_hammer", 5);
         state = engine.selectCrafting(state, "hammer_work");
 
         AdvanceOutcome oneShot = engine.advance(state, 7_000);
@@ -212,7 +212,7 @@ class CraftingEngineTest {
         assertEquals(oneShot.state(), chunked);
         assertEquals(oneShot.gains(), chunkedGains);
         assertEquals(0L, chunked.toolDurability().get("flint_hammer"));
-        assertTrue(chunked.toolDurability().get("iron_hammer") < 5L);
+        assertTrue(chunked.toolDurability().get("test_iron_hammer") < 5L);
     }
 
     @Test

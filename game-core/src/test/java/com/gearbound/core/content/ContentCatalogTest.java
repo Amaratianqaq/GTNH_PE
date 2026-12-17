@@ -20,11 +20,11 @@ class ContentCatalogTest {
         assertEquals(19, catalog.actions().size());
         assertEquals(12, catalog.buildings().size());
         assertEquals(28, catalog.recipes().size());
-        assertEquals(40, catalog.resources().size());
+        assertEquals(45, catalog.resources().size());
         assertEquals(3, catalog.milestones().size());
-        assertEquals(5, catalog.tools().size());
+        assertEquals(11, catalog.tools().size());
         assertEquals(2, catalog.craftingStations().size());
-        assertEquals(14, catalog.craftingRecipes().size());
+        assertEquals(26, catalog.craftingRecipes().size());
         assertEquals(2, catalog.structureBlueprints().size());
         assertEquals(6, catalog.oreSites().size());
         assertEquals("frontier", catalog.initialAgeId());

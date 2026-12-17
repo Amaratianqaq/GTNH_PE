@@ -58,9 +58,9 @@ class GameApiTest {
                 .path("requirements").get(0).path("type").asText());
         assertEquals(1000, catalog.path("tickMillis").asLong());
         assertEquals(28800, catalog.path("offlineCapSeconds").asLong());
-        assertEquals(5, catalog.path("tools").size());
+        assertEquals(11, catalog.path("tools").size());
         assertEquals(2, catalog.path("craftingStations").size());
-        assertEquals(14, catalog.path("craftingRecipes").size());
+        assertEquals(26, catalog.path("craftingRecipes").size());
         assertEquals(28, catalog.path("recipes").size());
         assertTrue(catalog.path("tools").findValuesAsText("id").contains("flint_pickaxe"));
         assertTrue(catalog.path("craftingRecipes").findValuesAsText("id").contains("knap_flint"));

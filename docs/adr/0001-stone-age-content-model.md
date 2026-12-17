@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 |---|---|
-| 状态 | 已采纳（S1.1–S1.7 已落地；S1.8a 冶炼炉抽象入口/熔化、合金、浇铸与模具规则，S1.8b 3×3 冶炼炉蓝图/部件模具与青铜铸件已完成；真实多方块摆放待 W1.8） |
+| 状态 | 已采纳（S1.1–S1.9 已落地：含冶炼炉熔铸/3×3 蓝图与铁制工具组/工具条件零件；S1.10 青铜收束/时代边界待确认 D1/D3，真实多方块摆放待 W1.8） |
 | 日期 | 2026-12-17 |
 | 关联任务 | S1.1；直接影响 S1.2、S1.3、S1.6、S1.8、W1.1、W1.3、W1.8 |
 | 关联文档 | [荒野手作设计草案](../design/stone-age.md)、[任务拆分与恢复面板](../plans/wilderness-and-world-map.md) |
@@ -212,3 +212,10 @@ controller = (2, 0)，allowRotation = true，allowWallSharing = true
 - **3×3 冶炼炉蓝图**：新增 `smeltery_blueprint`（`StructureBlueprintDef`）：`width=3, height=3`，`rows=["B B C","L . D","T B B"]`，`legend={B:tag:smeltery_brick, C:tag:smeltery_controller, L:tag:lava_tank, D:tag:smeltery_drain, T:tag:casting_table, .:air}`，控制器 `(2,0)`，`allowRotation=true`，`allowWallSharing=false`。中心为空气（1×1 内腔），外圈八格分别覆盖炉体（4）、控制器、熔岩容器、排液口、浇注台。`BuildingDef("smeltery")` 的 `blueprintId` 现指向该蓝图，工坊建筑卡自动显示“蓝图 3×3”标签。**只校验并暴露元数据**；真实地图摆放、旋转/共墙/成形校验归 W1.8/W1.13a/W1.13b，代码尚无地图层依赖。
 - **部件模具与铸件**：新增资源 `clay_mold_axe_head`、`clay_mold_pickaxe_head`、`bronze_axe_head`、`bronze_pickaxe_head`。工作台配方 `form_clay_axe_mold` / `form_clay_pickaxe_mold`（各黏土 2 → 对应黏土模 1，1.2 秒）；冶炼炉配方 `cast_bronze_axe_head` / `cast_bronze_pickaxe_head`（各熔融青铜 2 + 对应黏土模 1 → 对应青铜铸件 1，1.8 秒，黏土模一次性消耗）。铸件为后续工具装配预留，当前不直接组成工具；熔铸单位守恒（2 熔融青铜 → 1 铸件），没有新增矿石翻倍路径；S1.8a 已确立的 3 铜+1 锡→4 青铜锭路线、黏土锭模一次性/石模可复用规则保持不变。
 - **验证**：新增 `SmelteryBlueprintTest`（2 项：3×3 蓝图的每格行、全部端口图例、中心空气、控制器坐标、旋转/共墙标志与 buildings 引用；两种黏土部件模在工作台制作后分别浇铸青铜斧头/镐头，各消耗 2 熔融青铜与 1 只一次性模，冶炼炉共 7 个配方）。`ContentCatalogTest` 更新为 40 资源/19 行动/12 设备/28 设备配方/14 制作配方/2 张结构蓝图，`GameApiTest` 断言冶炼炉蓝图经 API 暴露。完整测试共 **64** 项全部通过；无头 Chrome 真实新档检查 40 项材料库（新增两种黏土部件模与两种青铜铸件）、14 张制作卡（含捏制黏土斧头模/镐头模）、冶炼炉建筑“蓝图 3×3”标签；fixture 中运行 `cast_bronze_axe_head` 的冶炼炉，验证 7 个配方选项、熔融青铜×2 与黏土斧头模输入、进度条、1440/1024 无横向溢出。
+
+### S1.9（已完成）
+
+- **六种铁制工具**：新增 `iron_hammer`（hammer）、`iron_file`（file）、`iron_saw`（saw）、`iron_screwdriver`（screwdriver）、`iron_wrench`（wrench）、`iron_shears`（shears）工具，均为 tier 3、`maxDurability=128`、修理成本铁锭 1；在青铜时代工作台用铁锭与木棍制作（铁锤 2 锭+2 棍/2.5 秒；铁锉 1+1/1.8 秒；铁锯 2+1/2.2 秒；铁螺丝刀 1+1/1.5 秒；铁扳手 2+1/2.2 秒；铁剪 2+1/2 秒）。全部沿用既有 `toolOutputs`、工具等级/耐久选择与修理规则。
+- **工具条件板材/棒材/零件**：新增资源 `iron_rod`（铁棒）、`iron_gear`（铁齿轮）、`iron_screw`（铁螺丝）、`iron_wire`（铁丝）、`iron_frame`（铁框架）；6 个青铜时代工作台制作配方：`hammer_iron_plate`（铁锭 1→铁板 1，需 iron_hammer≥3，3 秒）、`file_iron_rod`（铁锭 1→铁棒 2，需 iron_file≥3，2 秒）、`saw_iron_gear`（铁板 1→铁齿轮 1，需 iron_saw≥3 + iron_file≥3，4 秒）、`screw_iron_screw`（铁棒 1→铁螺丝 2，需 iron_screwdriver≥3 + iron_file≥3，1.6 秒）、`wrench_iron_frame`（铁棒 2+铁螺丝 1→铁框架 1，需 iron_wrench≥3 + iron_hammer≥3，3 秒）、`shear_iron_wire`（铁板 1→铁丝 2，需 iron_shears≥3，2 秒）。每种铁工具至少在一个配方中作为条件出现；工具作为条件不被配方消耗，只在周期开始时各扣 1 点耐久，缺任意工具/工具耐久为 0 时整轮不启动，不扣铁板/铁棒等输入。
+- **兼容性**：旧 `smelter`、`workshop`、`furnace`、`smeltery` 配方、既有 5 种工具、全部存档结构与 schema v2 保持不变；只有 `S1.2` 的测试夹具把自定义 `iron_hammer` 改名为 `test_iron_hammer`，避免与新的内置工具 ID 重复。新增的六种零件为后续机器/任务预留，当前不加入既有蒸汽机器成本。
+- **验证**：新增 `IronToolGroupTest`（3 项：由空新档加测试资源准备好青铜时代工作台，依次制作六把铁工具并检查 tier 3/128 耐久/每个工具族至少被一个配方要求；六种板材/棒材/零件配方的输入、输出、时代与工具条件；缺双工具、缺一工具与铁锯耐久为 0 时均等待且不扣铁板/工具耐久，补全工具后各扣 1 耐久产出铁齿轮）。`ContentCatalogTest`/`GameApiTest` 更新为 45 资源/19 行动/12 设备/28 设备配方/26 制作配方/11 工具；完整测试共 **67** 项全部通过。无头 Chrome 真实新档检查 45 项材料库（含 5 种铁零件）、26 张制作卡（六种铁工具与六个工具条件零件均在青铜时代解锁）；fixture 设为青铜时代并有工作台 + 铁锯/铁锉（128/128），验证未持铁锤的“锤锻铁板”显示工具未备且无开始按钮、“锯制铁齿轮”有开始按钮并显示两个绿色工具条件、制作铁锤卡可开始、工具带显示铁锯 128/128，1440/1024 无横向溢出。

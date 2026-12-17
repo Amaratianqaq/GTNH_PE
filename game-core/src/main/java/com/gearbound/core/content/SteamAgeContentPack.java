@@ -71,6 +71,11 @@ public final class SteamAgeContentPack implements ContentPack {
         b.resource(new ResourceDef("clay_mold_pickaxe_head", "黏土镐头模", "🧱", "part", "捏成镐头形的黏土模具，浇铸一件青铜镐头后就会碎裂。"));
         b.resource(new ResourceDef("bronze_axe_head", "青铜斧头", "🪓", "part", "青铜浇铸的斧头铸件，为后续工具装配预留。"));
         b.resource(new ResourceDef("bronze_pickaxe_head", "青铜镐头", "⛏️", "part", "青铜浇铸的镐头铸件，为后续工具装配预留。"));
+        b.resource(new ResourceDef("iron_rod", "铁棒", "📏", "part", "铁锭锉成的棒材，铁螺丝与铁框架的原料。"));
+        b.resource(new ResourceDef("iron_gear", "铁齿轮", "⚙️", "part", "铁板锯出的齿轮，后期机械的基础零件。"));
+        b.resource(new ResourceDef("iron_screw", "铁螺丝", "🔩", "part", "铁棒攻出的螺丝，用于组装铁框架等零件。"));
+        b.resource(new ResourceDef("iron_wire", "铁丝", "〰️", "part", "铁板剪成的细铁丝，后期线路与机构的基础材料。"));
+        b.resource(new ResourceDef("iron_frame", "铁框架", "📐", "part", "铁棒与铁螺丝组装的框架，为后续机器零件预留。"));
         b.resource(new ResourceDef("bronze_plate", "青铜板", "🟫", "part", "可用于制造齿轮、管路与锅炉的板材。"));
         b.resource(new ResourceDef("bronze_gear", "青铜齿轮", "⚙️", "part", "由青铜板切削而成，传递动力。"));
         b.resource(new ResourceDef("bronze_pipe", "青铜管", "🪈", "part", "卷入蒸汽与压力的金属管道。"));
@@ -307,6 +312,24 @@ public final class SteamAgeContentPack implements ContentPack {
         b.tool(new ToolDef("mineral_detector", "矿物探测器", "🧭",
                 "铜锭、燧石与木棍做成的探矿针。拿在手里可探测小矿与浅层矿脉，每次采集消耗 1 点耐久。",
                 "detector", 1, 48, counts("copper_ingot", 1, "flint", 1)));
+        b.tool(new ToolDef("iron_hammer", "铁锤", "🔨",
+                "铁制工具组的第一把锤。锤锻铁板与组装铁框架时作为条件，每次使用消耗 1 点耐久。",
+                "hammer", 3, 128, counts("iron_ingot", 1)));
+        b.tool(new ToolDef("iron_file", "铁锉", "🪚",
+                "锉制铁棒，也参与铁齿轮与铁螺丝的加工；每次使用消耗 1 点耐久。",
+                "file", 3, 128, counts("iron_ingot", 1)));
+        b.tool(new ToolDef("iron_saw", "铁锯", "🪚",
+                "锯制铁齿轮的专用手锯；每次使用消耗 1 点耐久。",
+                "saw", 3, 128, counts("iron_ingot", 1)));
+        b.tool(new ToolDef("iron_screwdriver", "铁螺丝刀", "🪛",
+                "攻制铁螺丝用的螺丝刀；每次使用消耗 1 点耐久。",
+                "screwdriver", 3, 128, counts("iron_ingot", 1)));
+        b.tool(new ToolDef("iron_wrench", "铁扳手", "🔧",
+                "组装铁框架时夹紧螺丝与铁棒的扳手；每次使用消耗 1 点耐久。",
+                "wrench", 3, 128, counts("iron_ingot", 1)));
+        b.tool(new ToolDef("iron_shears", "铁剪", "✂️",
+                "把铁板剪成铁丝的剪线钳；每次使用消耗 1 点耐久。",
+                "shears", 3, 128, counts("iron_ingot", 1)));
     }
 
     private static void registerCraftingStations(ContentCatalog.Builder b) {
@@ -362,6 +385,48 @@ public final class SteamAgeContentPack implements ContentPack {
         b.craftingRecipe(new CraftingRecipeDef("form_clay_pickaxe_mold", "workbench", "捏制黏土镐头模",
                 "两份黏土捏成一件一次性镐头铸模。", "frontier", 1_200,
                 counts("clay", 2), counts("clay_mold_pickaxe_head", 1)));
+        b.craftingRecipe(new CraftingRecipeDef("iron_hammer", "workbench", "制作铁锤",
+                "两块铁锭与两根木棍装配成铁锤。", "bronze", 2_500,
+                counts("iron_ingot", 2, "sticks", 2), counts(), List.of(), List.of("iron_hammer")));
+        b.craftingRecipe(new CraftingRecipeDef("iron_file", "workbench", "制作铁锉",
+                "一块铁锭与一根木棍做成铁锉。", "bronze", 1_800,
+                counts("iron_ingot", 1, "sticks", 1), counts(), List.of(), List.of("iron_file")));
+        b.craftingRecipe(new CraftingRecipeDef("iron_saw", "workbench", "制作铁锯",
+                "两块铁锭与一根木棍做成铁锯。", "bronze", 2_200,
+                counts("iron_ingot", 2, "sticks", 1), counts(), List.of(), List.of("iron_saw")));
+        b.craftingRecipe(new CraftingRecipeDef("iron_screwdriver", "workbench", "制作铁螺丝刀",
+                "一块铁锭与一根木棍做成铁螺丝刀。", "bronze", 1_500,
+                counts("iron_ingot", 1, "sticks", 1), counts(), List.of(), List.of("iron_screwdriver")));
+        b.craftingRecipe(new CraftingRecipeDef("iron_wrench", "workbench", "制作铁扳手",
+                "两块铁锭与一根木棍做成铁扳手。", "bronze", 2_200,
+                counts("iron_ingot", 2, "sticks", 1), counts(), List.of(), List.of("iron_wrench")));
+        b.craftingRecipe(new CraftingRecipeDef("iron_shears", "workbench", "制作铁剪",
+                "两块铁锭与一根木棍做成铁剪。", "bronze", 2_000,
+                counts("iron_ingot", 2, "sticks", 1), counts(), List.of(), List.of("iron_shears")));
+        b.craftingRecipe(new CraftingRecipeDef("hammer_iron_plate", "workbench", "锤锻铁板",
+                "用铁锤把铁锭锻成铁板；需要铁锤并消耗 1 点耐久。", "bronze", 3_000,
+                counts("iron_ingot", 1), counts("iron_plate", 1),
+                List.of(new ToolRequirement("hammer", 3))));
+        b.craftingRecipe(new CraftingRecipeDef("file_iron_rod", "workbench", "锉制铁棒",
+                "用铁锉把铁锭锉成两根铁棒；需要铁锉。", "bronze", 2_000,
+                counts("iron_ingot", 1), counts("iron_rod", 2),
+                List.of(new ToolRequirement("file", 3))));
+        b.craftingRecipe(new CraftingRecipeDef("saw_iron_gear", "workbench", "锯制铁齿轮",
+                "用铁锯与铁锉把铁板加工成铁齿轮。", "bronze", 4_000,
+                counts("iron_plate", 1), counts("iron_gear", 1),
+                List.of(new ToolRequirement("saw", 3), new ToolRequirement("file", 3))));
+        b.craftingRecipe(new CraftingRecipeDef("screw_iron_screw", "workbench", "攻制铁螺丝",
+                "用铁螺丝刀与铁锉把铁棒加工成铁螺丝。", "bronze", 1_600,
+                counts("iron_rod", 1), counts("iron_screw", 2),
+                List.of(new ToolRequirement("screwdriver", 3), new ToolRequirement("file", 3))));
+        b.craftingRecipe(new CraftingRecipeDef("wrench_iron_frame", "workbench", "组装铁框架",
+                "用铁扳手固定，再用铁锤敲紧两根铁棒与一颗铁螺丝，做成铁框架。", "bronze", 3_000,
+                counts("iron_rod", 2, "iron_screw", 1), counts("iron_frame", 1),
+                List.of(new ToolRequirement("wrench", 3), new ToolRequirement("hammer", 3))));
+        b.craftingRecipe(new CraftingRecipeDef("shear_iron_wire", "workbench", "剪制铁丝",
+                "用铁剪把铁板剪成两根铁丝。", "bronze", 2_000,
+                counts("iron_plate", 1), counts("iron_wire", 2),
+                List.of(new ToolRequirement("shears", 3))));
     }
 
     private static void registerStructureBlueprints(ContentCatalog.Builder b) {
