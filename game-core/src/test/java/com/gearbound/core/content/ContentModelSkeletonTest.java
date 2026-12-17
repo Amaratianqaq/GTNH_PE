@@ -77,7 +77,21 @@ class ContentModelSkeletonTest {
         assertNull(catalog.findCraftingStation("hands").orElseThrow().requiredBuildingId());
         assertTrue(catalog.findCraftingRecipe("knap_flint").isPresent());
         assertTrue(catalog.findCraftingRecipe("flint_pickaxe").isPresent());
-        assertTrue(catalog.structureBlueprints().isEmpty());
+        assertTrue(catalog.findCraftingRecipe("torch").isPresent());
+        assertTrue(catalog.findRecipe("coke_wood").isPresent());
+        assertTrue(catalog.findRecipe("coke_coal").isPresent());
+        StructureBlueprintDef blueprint = catalog.findStructureBlueprint("coke_oven_blueprint").orElseThrow();
+        assertEquals(3, blueprint.width());
+        assertEquals(3, blueprint.height());
+        assertEquals(2, blueprint.controllerX());
+        assertEquals(0, blueprint.controllerY());
+        assertEquals(List.of("B B C", "B . B", "B B B"), blueprint.rows());
+        assertEquals("tag:coke_oven_brick", blueprint.legend().get("B"));
+        assertEquals("tag:coke_oven_controller", blueprint.legend().get("C"));
+        assertEquals("air", blueprint.legend().get("."));
+        assertTrue(blueprint.allowRotation());
+        assertTrue(blueprint.allowWallSharing());
+        assertEquals("coke_oven_blueprint", catalog.findBuilding("coke_oven").orElseThrow().blueprintId());
     }
 
     @Test

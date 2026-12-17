@@ -23,6 +23,7 @@ public final class SteamAgeContentPack implements ContentPack {
         registerTools(b);
         registerCraftingStations(b);
         registerCraftingRecipes(b);
+        registerStructureBlueprints(b);
     }
 
     private static void registerAges(ContentCatalog.Builder b) {
@@ -38,6 +39,7 @@ public final class SteamAgeContentPack implements ContentPack {
         b.resource(new ResourceDef("wood", "原木", "🪵", "raw", "最基础的燃料与建材。"));
         b.resource(new ResourceDef("planks", "木板", "🟫", "part", "劈开原木得到的木板，工作台与工具的骨架。"));
         b.resource(new ResourceDef("sticks", "木棍", "🥢", "part", "削细的木棍，用于工具握柄与木制结构。"));
+        b.resource(new ResourceDef("fiber", "植物纤维", "🌿", "raw", "割取的韧草纤维；扎制火把的引火材料。"));
         b.resource(new ResourceDef("gravel", "沙砾", "🪨", "raw", "河岸的松散沙砾；三捧沙砾可以打制一块燧石。"));
         b.resource(new ResourceDef("flint", "燧石", "🔺", "raw", "敲开沙砾拣出的坚硬碎片，第一套耐用工具的刃与尖。"));
         b.resource(new ResourceDef("sand", "沙", "🏖️", "raw", "河滩上细碎的沙，与黏土一起烧成砖。"));
@@ -46,14 +48,18 @@ public final class SteamAgeContentPack implements ContentPack {
         b.resource(new ResourceDef("copper_ore", "铜矿石", "🟠", "raw", "地表可见的铜矿露头，可直接拾取。"));
         b.resource(new ResourceDef("tin_ore", "锡矿石", "⚪", "raw", "与铜熔合，得到坚韧的青铜。"));
         b.resource(new ResourceDef("iron_ore", "铁矿石", "🧲", "raw", "深层矿脉中的铁矿石，需要青铜镐才能开采。"));
+        b.resource(new ResourceDef("coal", "煤", "⬛", "raw", "浅层煤脉中的黑色燃料，焦炉可把煤炼成焦煤。"));
         b.resource(new ResourceDef("charcoal", "木炭", "⚫", "fuel", "由原木干馏而成，熔炉与锅炉的燃料。"));
+        b.resource(new ResourceDef("coke", "焦煤", "◼️", "fuel", "煤在焦炉中干馏成的致密燃料，火力持久。"));
         b.resource(new ResourceDef("water", "清水", "💧", "fluid", "手压水井抽出的清水，锅炉的原料。"));
+        b.resource(new ResourceDef("creosote", "杂酚油", "🛢️", "fluid", "焦炉干馏原木得到的副产物；与木棍、纤维扎成火把。"));
         b.resource(new ResourceDef("copper_ingot", "铜锭", "🟤", "metal", "冶炼后的铜，青铜的两种原料之一。"));
         b.resource(new ResourceDef("tin_ingot", "锡锭", "🔘", "metal", "熔点较低的灰白色金属锭。"));
         b.resource(new ResourceDef("bronze_ingot", "青铜锭", "🥉", "metal", "铜与锡的合金，青铜时代的骨架。"));
         b.resource(new ResourceDef("iron_ingot", "铁锭", "🔩", "metal", "比青铜更坚硬，也更难冶炼。"));
         b.resource(new ResourceDef("brick", "砖", "🧱", "part", "黏土与沙在熔炉里烧成的砖。"));
         b.resource(new ResourceDef("fire_brick", "焦炉砖", "🟥", "part", "掺入沙砾烧成的耐火砖，供焦炉使用。"));
+        b.resource(new ResourceDef("torch", "火把", "🔥", "part", "杂酚油浸透的引火物，为后续夜间探索与照明准备的照明物资。"));
         b.resource(new ResourceDef("bronze_plate", "青铜板", "🟫", "part", "可用于制造齿轮、管路与锅炉的板材。"));
         b.resource(new ResourceDef("bronze_gear", "青铜齿轮", "⚙️", "part", "由青铜板切削而成，传递动力。"));
         b.resource(new ResourceDef("bronze_pipe", "青铜管", "🪈", "part", "卷入蒸汽与压力的金属管道。"));
@@ -75,12 +81,18 @@ public final class SteamAgeContentPack implements ContentPack {
         b.action(new GatherActionDef("gather_clay", "挖取黏土", "🟤",
                 "在河岸挖取黏土，用来砌炉和烧砖。",
                 "frontier", 3_000, counts("clay", 1)));
+        b.action(new GatherActionDef("gather_fiber", "采集纤维", "🌿",
+                "割取营地附近的韧草纤维，用来扎制火把。",
+                "frontier", 2_000, counts("fiber", 1)));
         b.action(new GatherActionDef("gather_stone", "采石", "⛏️", "撬下裸露的岩块。",
                 "frontier", 4_000, counts("stone", 1)));
         b.action(new GatherActionDef("gather_copper", "拾矿·铜", "🟠", "从地表矿露头中捡拾铜矿石。",
                 "frontier", 5_000, counts("copper_ore", 1)));
         b.action(new GatherActionDef("gather_tin", "拾矿·锡", "⚪", "耐心淘找灰白色的锡石。",
                 "frontier", 6_000, counts("tin_ore", 1)));
+        b.action(new GatherActionDef("gather_coal", "采煤", "⬛",
+                "用任意可用镐从浅层煤脉采下煤块；每次消耗 1 点镐耐久。",
+                "frontier", 4_000, counts("coal", 1), List.of(new ToolRequirement("pickaxe", 1))));
         b.action(new GatherActionDef("chop_with_wood_axe", "斧伐林木", "🪓",
                 "用任意可用斧砍伐，一次得到两块原木；每次消耗 1 点斧耐久。",
                 "frontier", 2_000, counts("wood", 2), List.of(new ToolRequirement("axe", 1))));
@@ -107,6 +119,9 @@ public final class SteamAgeContentPack implements ContentPack {
         b.building(new BuildingDef("mortar", "研钵", "🪨",
                 "石与燧石凿成的研钵，比徒手打制更省沙砾：两份沙砾就能研出一块燧石。",
                 "frontier", 1, counts("stone", 2, "flint", 1)));
+        b.building(new BuildingDef("coke_oven", "焦炉", "🧱",
+                "3×3 空心焦炉。把原木干馏成木炭并收集杂酚油，也可把煤炼成焦煤；当前以抽象设备与蓝图元数据运行，尚不要求真实摆放。",
+                "frontier", 2, counts("fire_brick", 8, "stone", 8), "coke_oven_blueprint"));
         b.building(new BuildingDef("kiln", "炭窑", "🔥",
                 "把原木闷烧成木炭。第一批炉火从这里开始。",
                 "frontier", 2, counts("stone", 12, "wood", 8)));
@@ -196,6 +211,12 @@ public final class SteamAgeContentPack implements ContentPack {
         b.recipe(new RecipeDef("grind_flint", "mortar", "研磨燧石",
                 "把两份沙砾放进研钵研磨成一块燧石；徒手打制需要三份沙砾。",
                 "frontier", 1_500, counts("gravel", 2), counts("flint", 1)));
+        b.recipe(new RecipeDef("coke_wood", "coke_oven", "干馏原木",
+                "四根原木在焦炉中干馏成三块木炭，并收集一份杂酚油。",
+                "frontier", 6_000, counts("wood", 4), counts("charcoal", 3, "creosote", 1)));
+        b.recipe(new RecipeDef("coke_coal", "coke_oven", "炼焦煤",
+                "两块煤在焦炉中炼成一块焦煤。",
+                "frontier", 6_000, counts("coal", 2), counts("coke", 1)));
     }
 
     private static void registerMilestones(ContentCatalog.Builder b) {
@@ -262,6 +283,18 @@ public final class SteamAgeContentPack implements ContentPack {
         b.craftingRecipe(new CraftingRecipeDef("axe_split_planks", "workbench", "斧劈木板",
                 "用任意可用斧把一块原木劈成四块木板，只需 0.7 秒；徒手劈板则是 1 秒得两块。", "frontier", 700,
                 counts("wood", 1), counts("planks", 4), List.of(new ToolRequirement("axe", 1))));
+        b.craftingRecipe(new CraftingRecipeDef("torch", "workbench", "扎制火把",
+                "一份杂酚油、一根木棍与一份植物纤维扎成两根火把。", "frontier", 800,
+                counts("creosote", 1, "sticks", 1, "fiber", 1), counts("torch", 2)));
+    }
+
+    private static void registerStructureBlueprints(ContentCatalog.Builder b) {
+        b.structureBlueprint(new StructureBlueprintDef("coke_oven_blueprint", "焦炉蓝图", "🧱",
+                "3×3 空心焦炉接口：外圈八格炉体，中心留空，右上前角为控制器；允许旋转并预留给后续共墙。",
+                "frontier", 3, 3,
+                List.of("B B C", "B . B", "B B B"),
+                Map.of("B", "tag:coke_oven_brick", "C", "tag:coke_oven_controller", ".", "air"),
+                2, 0, true, true));
     }
 
     private static Map<String, Integer> counts(Object... pairs) {
