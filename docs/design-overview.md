@@ -8,6 +8,8 @@
 | 技术基线 | Java 21、Spring Boot 3.5.16、原生 HTML/CSS/ES Module、Maven 多模块 |
 | 对应代码 | `game-core`、`game-server`、[README](../README.md) |
 
+> 本文描述**当前已实现**的框架与内容。下一阶段的长任务规划（GTNH 石器时代细化、平衡目标、2D 世界地图）仍是草案：见 [荒野手作设计草案](design/stone-age.md)、[GTNH 石器时代基线调研](research/gtnh-stone-age-baseline.md) 与 [任务拆分与恢复面板](plans/wilderness-and-world-map.md)。
+
 ## 1. 项目定位与目标
 
 ### 1.1 一句话定位

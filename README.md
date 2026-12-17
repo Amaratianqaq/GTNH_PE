@@ -92,6 +92,9 @@ GTNH_PE/
 │     └─ static/                   index.html / styles.css / app.js / favicon.svg
 ├─ docs/
 │  ├─ design-overview.md           概要设计说明（含扩展指南）
+│  ├─ design/stone-age.md          「荒野手作」对齐 GTNH 石器时代的设计与平衡草案
+│  ├─ plans/wilderness-and-world-map.md  小任务拆分、进度与恢复面板
+│  ├─ research/gtnh-stone-age-baseline.md  GTNH 石器时代基线调研
 │  └─ images/                      README 使用的界面截图
 ├─ LICENSE
 └─ README.md
@@ -107,6 +110,16 @@ GTNH_PE/
 - **少量、可替换的图标**：现阶段用 emoji 占位，所有图标都是内容定义里的 `icon` 字符串，后续替换成 SVG/图标名不需要改业务规则。
 
 完整的数据模型、时间算法、接口定义、存档策略、扩展示例与取舍见 [概要设计说明](docs/design-overview.md)。
+
+## 长任务路线（规划中）
+
+下一阶段是把「荒野手作」按 GTNH 石器时代细化，并在之后接入 PC 端 2D 开放世界地图；这部分**尚未实现**，已先拆成可暂停的小任务：
+
+- [GTNH 石器时代基线调研](docs/research/gtnh-stone-age-baseline.md)：官方 Wiki 事实、版本与本地化取舍。
+- [荒野手作设计草案](docs/design/stone-age.md)：内容清单、系统缺口、首次解锁节奏、平衡公式、地图纵切和待确认决策。
+- [长任务拆分与恢复面板](docs/plans/wilderness-and-world-map.md)：M0 / S / W / R 四轨任务、依赖、验收条件与暂停/继续协议。
+
+恢复开发时先读计划页顶部“恢复面板”；当前下一个任务是 **S1.1 内容模型 ADR**。
 
 ## HTTP 接口摘要
 
@@ -156,13 +169,7 @@ GTNH_PE/
 - 数值是用于验证流程的可玩原型，不是最终平衡；
 - emoji 是占位方案；不是 GTNH 或梅尔沃放置的美术、文本或数据复刻。
 
-建议的下一步顺序：
-
-1. 数值调优与内容扩充（更多青铜/蒸汽配方、并行设备、蒸汽核心后的内容包）。
-2. 装备/研究/任务系统；给里程碑增加奖励和生产设施。
-3. 将共享库存升级为带缓存仓、流体/蒸汽管网或能量网络的物流模型。
-4. 存档槽、导入导出、SQLite/JDBC 仓库实现。
-5. 用 SVG 替换 emoji，并补充音效与设置项。
+后续工作按照 [长任务拆分与恢复面板](docs/plans/wilderness-and-world-map.md) 执行：先完成石器时代内容纵切与平衡，再做 2D 世界地图最小纵切；更远的任务包括食物/农场、研究、物流网络、多存档与正式美术。
 
 ## 许可
 
