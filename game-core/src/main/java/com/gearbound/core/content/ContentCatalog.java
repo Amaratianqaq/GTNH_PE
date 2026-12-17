@@ -25,12 +25,20 @@ public final class ContentCatalog {
     private final List<BuildingDef> buildings;
     private final List<RecipeDef> recipes;
     private final List<MilestoneDef> milestones;
+    private final List<ToolDef> tools;
+    private final List<CraftingStationDef> craftingStations;
+    private final List<CraftingRecipeDef> craftingRecipes;
+    private final List<StructureBlueprintDef> structureBlueprints;
     private final Map<String, AgeDef> agesById;
     private final Map<String, ResourceDef> resourcesById;
     private final Map<String, GatherActionDef> actionsById;
     private final Map<String, BuildingDef> buildingsById;
     private final Map<String, RecipeDef> recipesById;
     private final Map<String, MilestoneDef> milestonesById;
+    private final Map<String, ToolDef> toolsById;
+    private final Map<String, CraftingStationDef> craftingStationsById;
+    private final Map<String, CraftingRecipeDef> craftingRecipesById;
+    private final Map<String, StructureBlueprintDef> structureBlueprintsById;
 
     private ContentCatalog(
             String contentVersion,
@@ -39,7 +47,11 @@ public final class ContentCatalog {
             List<GatherActionDef> actions,
             List<BuildingDef> buildings,
             List<RecipeDef> recipes,
-            List<MilestoneDef> milestones
+            List<MilestoneDef> milestones,
+            List<ToolDef> tools,
+            List<CraftingStationDef> craftingStations,
+            List<CraftingRecipeDef> craftingRecipes,
+            List<StructureBlueprintDef> structureBlueprints
     ) {
         this.contentVersion = contentVersion;
         this.ages = List.copyOf(ages);
@@ -48,12 +60,20 @@ public final class ContentCatalog {
         this.buildings = List.copyOf(buildings);
         this.recipes = List.copyOf(recipes);
         this.milestones = List.copyOf(milestones);
+        this.tools = List.copyOf(tools);
+        this.craftingStations = List.copyOf(craftingStations);
+        this.craftingRecipes = List.copyOf(craftingRecipes);
+        this.structureBlueprints = List.copyOf(structureBlueprints);
         this.agesById = index(this.ages, AgeDef::id);
         this.resourcesById = index(this.resources, ResourceDef::id);
         this.actionsById = index(this.actions, GatherActionDef::id);
         this.buildingsById = index(this.buildings, BuildingDef::id);
         this.recipesById = index(this.recipes, RecipeDef::id);
         this.milestonesById = index(this.milestones, MilestoneDef::id);
+        this.toolsById = index(this.tools, ToolDef::id);
+        this.craftingStationsById = index(this.craftingStations, CraftingStationDef::id);
+        this.craftingRecipesById = index(this.craftingRecipes, CraftingRecipeDef::id);
+        this.structureBlueprintsById = index(this.structureBlueprints, StructureBlueprintDef::id);
     }
 
     public static ContentCatalog steamAge() {
@@ -104,6 +124,22 @@ public final class ContentCatalog {
         return milestones;
     }
 
+    public List<ToolDef> tools() {
+        return tools;
+    }
+
+    public List<CraftingStationDef> craftingStations() {
+        return craftingStations;
+    }
+
+    public List<CraftingRecipeDef> craftingRecipes() {
+        return craftingRecipes;
+    }
+
+    public List<StructureBlueprintDef> structureBlueprints() {
+        return structureBlueprints;
+    }
+
     public String initialAgeId() {
         return ages.getFirst().id();
     }
@@ -132,6 +168,22 @@ public final class ContentCatalog {
         return Optional.ofNullable(milestonesById.get(id));
     }
 
+    public Optional<ToolDef> findTool(String id) {
+        return Optional.ofNullable(toolsById.get(id));
+    }
+
+    public Optional<CraftingStationDef> findCraftingStation(String id) {
+        return Optional.ofNullable(craftingStationsById.get(id));
+    }
+
+    public Optional<CraftingRecipeDef> findCraftingRecipe(String id) {
+        return Optional.ofNullable(craftingRecipesById.get(id));
+    }
+
+    public Optional<StructureBlueprintDef> findStructureBlueprint(String id) {
+        return Optional.ofNullable(structureBlueprintsById.get(id));
+    }
+
     public Optional<AgeDef> nextAge(String currentAgeId) {
         int currentOrder = age(currentAgeId).order();
         return ages.stream().filter(age -> age.order() > currentOrder).findFirst();
@@ -146,6 +198,10 @@ public final class ContentCatalog {
 
     public List<RecipeDef> recipesForBuilding(String buildingId) {
         return recipes.stream().filter(recipe -> recipe.buildingId().equals(buildingId)).toList();
+    }
+
+    public List<CraftingRecipeDef> craftingRecipesForStation(String stationId) {
+        return craftingRecipes.stream().filter(recipe -> recipe.stationId().equals(stationId)).toList();
     }
 
     private static <T> T required(Map<String, T> values, String id, String kind) {
@@ -169,6 +225,10 @@ public final class ContentCatalog {
         private final Map<String, BuildingDef> buildings = new LinkedHashMap<>();
         private final Map<String, RecipeDef> recipes = new LinkedHashMap<>();
         private final Map<String, MilestoneDef> milestones = new LinkedHashMap<>();
+        private final Map<String, ToolDef> tools = new LinkedHashMap<>();
+        private final Map<String, CraftingStationDef> craftingStations = new LinkedHashMap<>();
+        private final Map<String, CraftingRecipeDef> craftingRecipes = new LinkedHashMap<>();
+        private final Map<String, StructureBlueprintDef> structureBlueprints = new LinkedHashMap<>();
 
         private Builder(String contentVersion) {
             this.contentVersion = contentVersion;
@@ -202,6 +262,22 @@ public final class ContentCatalog {
 
         public Builder milestone(MilestoneDef value) {
             return put(milestones, "里程碑", value == null ? null : value.id(), value);
+        }
+
+        public Builder tool(ToolDef value) {
+            return put(tools, "工具", value == null ? null : value.id(), value);
+        }
+
+        public Builder craftingStation(CraftingStationDef value) {
+            return put(craftingStations, "制作站", value == null ? null : value.id(), value);
+        }
+
+        public Builder craftingRecipe(CraftingRecipeDef value) {
+            return put(craftingRecipes, "制作配方", value == null ? null : value.id(), value);
+        }
+
+        public Builder structureBlueprint(StructureBlueprintDef value) {
+            return put(structureBlueprints, "结构蓝图", value == null ? null : value.id(), value);
         }
 
         private <T> Builder put(Map<String, T> target, String kind, String id, T value) {
@@ -254,6 +330,16 @@ public final class ContentCatalog {
                         resource.category(), resource.description());
             }
 
+            for (ToolDef tool : tools.values()) {
+                requireText(problems, "工具 " + tool.id(), tool.name(), tool.icon(), tool.description(), tool.family());
+                if (tool.tier() <= 0) {
+                    problems.add("工具 " + tool.id() + " 的 tier 必须大于 0");
+                }
+                if (tool.maxDurability() <= 0) {
+                    problems.add("工具 " + tool.id() + " 的 maxDurability 必须大于 0");
+                }
+            }
+
             Map<String, Integer> earliestProductionOrder = new LinkedHashMap<>();
             for (GatherActionDef action : actions.values()) {
                 requireText(problems, "行动 " + action.id(), action.name(), action.icon(), action.description());
@@ -265,6 +351,25 @@ public final class ContentCatalog {
                 noteProduction(action.requiredAge(), action.outputs(), orderById, earliestProductionOrder);
             }
 
+            for (CraftingStationDef station : craftingStations.values()) {
+                requireText(problems, "制作站 " + station.id(), station.name(), station.icon(), station.description());
+                requireAge(problems, orderById, "制作站 " + station.id(), station.requiredAge());
+                if (station.requiredBuildingId() == null) {
+                    continue;
+                }
+                BuildingDef requiredBuilding = buildings.get(station.requiredBuildingId());
+                if (requiredBuilding == null) {
+                    problems.add("制作站 " + station.id() + " 引用了未知建筑：" + station.requiredBuildingId());
+                    continue;
+                }
+                Integer stationOrder = orderById.get(station.requiredAge());
+                Integer buildingOrder = orderById.get(requiredBuilding.requiredAge());
+                if (stationOrder != null && buildingOrder != null && buildingOrder > stationOrder) {
+                    problems.add("制作站 " + station.id() + " 所需建筑 " + requiredBuilding.id()
+                            + " 在其解锁时代之后才可建造");
+                }
+            }
+
             for (BuildingDef building : buildings.values()) {
                 requireText(problems, "设备 " + building.id(), building.name(), building.icon(),
                         building.description());
@@ -273,6 +378,9 @@ public final class ContentCatalog {
                     problems.add("设备 " + building.id() + " 的 maxCount 必须大于 0");
                 }
                 validateAmounts(problems, resources, "设备 " + building.id(), "cost", building.cost(), true);
+                if (building.blueprintId() != null && !structureBlueprints.containsKey(building.blueprintId())) {
+                    problems.add("设备 " + building.id() + " 引用了未知结构蓝图：" + building.blueprintId());
+                }
             }
 
             for (RecipeDef recipe : recipes.values()) {
@@ -290,6 +398,29 @@ public final class ContentCatalog {
                 }
                 validateAmounts(problems, resources, "配方 " + recipe.id(), "inputs", recipe.inputs(), true);
                 validateAmounts(problems, resources, "配方 " + recipe.id(), "outputs", recipe.outputs(), false);
+                noteProduction(recipe.requiredAge(), recipe.outputs(), orderById, earliestProductionOrder);
+            }
+
+            for (StructureBlueprintDef blueprint : structureBlueprints.values()) {
+                validateBlueprint(problems, orderById, blueprint);
+            }
+
+            for (CraftingRecipeDef recipe : craftingRecipes.values()) {
+                requireText(problems, "制作配方 " + recipe.id(), recipe.name(), recipe.description());
+                requireAge(problems, orderById, "制作配方 " + recipe.id(), recipe.requiredAge());
+                CraftingStationDef station = craftingStations.get(recipe.stationId());
+                if (station == null) {
+                    problems.add("制作配方 " + recipe.id() + " 引用了未知制作站：" + recipe.stationId());
+                } else if (orderById.getOrDefault(recipe.requiredAge(), -1)
+                        < orderById.getOrDefault(station.requiredAge(), Integer.MAX_VALUE)) {
+                    problems.add("制作配方 " + recipe.id() + " 的解锁时代早于其制作站 " + station.id());
+                }
+                if (recipe.durationMillis() <= 0) {
+                    problems.add("制作配方 " + recipe.id() + " 的 durationMillis 必须大于 0");
+                }
+                validateAmounts(problems, resources, "制作配方 " + recipe.id(), "inputs", recipe.inputs(), false);
+                validateAmounts(problems, resources, "制作配方 " + recipe.id(), "outputs", recipe.outputs(), false);
+                validateToolRequirements(problems, tools, "制作配方 " + recipe.id(), recipe.toolRequirements());
                 noteProduction(recipe.requiredAge(), recipe.outputs(), orderById, earliestProductionOrder);
             }
 
@@ -340,7 +471,11 @@ public final class ContentCatalog {
                     new ArrayList<>(actions.values()),
                     new ArrayList<>(buildings.values()),
                     new ArrayList<>(recipes.values()),
-                    new ArrayList<>(milestones.values())
+                    new ArrayList<>(milestones.values()),
+                    new ArrayList<>(tools.values()),
+                    new ArrayList<>(craftingStations.values()),
+                    new ArrayList<>(craftingRecipes.values()),
+                    new ArrayList<>(structureBlueprints.values())
             );
         }
 
@@ -356,6 +491,99 @@ public final class ContentCatalog {
             }
             for (String resourceId : outputs.keySet()) {
                 earliestProductionOrder.merge(resourceId, ageOrder, Math::min);
+            }
+        }
+
+        private static void validateToolRequirements(
+                List<String> problems,
+                Map<String, ToolDef> tools,
+                String owner,
+                List<ToolRequirement> requirements
+        ) {
+            if (requirements == null) {
+                problems.add(owner + " 的 toolRequirements 不能为空");
+                return;
+            }
+            Set<String> families = new LinkedHashSet<>();
+            for (ToolRequirement requirement : requirements) {
+                if (requirement == null) {
+                    problems.add(owner + " 包含空工具要求");
+                    continue;
+                }
+                String family = requirement.family();
+                if (family == null || family.isBlank()) {
+                    problems.add(owner + " 的工具要求 family 不能为空");
+                    continue;
+                }
+                if (!families.add(family)) {
+                    problems.add(owner + " 对工具类别 " + family + " 重复提出要求");
+                }
+                if (requirement.minTier() <= 0) {
+                    problems.add(owner + " 对工具类别 " + family + " 的 minTier 必须大于 0");
+                }
+                boolean satisfiable = tools.values().stream()
+                        .anyMatch(tool -> family.equals(tool.family()) && tool.tier() >= requirement.minTier());
+                if (!satisfiable) {
+                    problems.add(owner + " 的工具要求 " + family + "（至少 " + requirement.minTier()
+                            + " 级）没有工具定义可满足");
+                }
+            }
+        }
+
+        private static void validateBlueprint(
+                List<String> problems,
+                Map<String, Integer> orderById,
+                StructureBlueprintDef blueprint
+        ) {
+            requireText(problems, "结构蓝图 " + blueprint.id(), blueprint.name(), blueprint.icon(),
+                    blueprint.description());
+            requireAge(problems, orderById, "结构蓝图 " + blueprint.id(), blueprint.requiredAge());
+            boolean dimensionsValid = blueprint.width() > 0 && blueprint.height() > 0;
+            if (!dimensionsValid) {
+                problems.add("结构蓝图 " + blueprint.id() + " 的 width 与 height 必须大于 0");
+            }
+            if (blueprint.legend() == null || blueprint.legend().isEmpty()) {
+                problems.add("结构蓝图 " + blueprint.id() + " 的 legend 不能为空");
+            } else {
+                blueprint.legend().forEach((token, selector) -> {
+                    if (token == null || token.isBlank() || selector == null || selector.isBlank()) {
+                        problems.add("结构蓝图 " + blueprint.id() + " 的 legend 中 token 与选择器不能为空");
+                    }
+                });
+            }
+            if (dimensionsValid && (blueprint.controllerX() < 0 || blueprint.controllerX() >= blueprint.width()
+                    || blueprint.controllerY() < 0 || blueprint.controllerY() >= blueprint.height())) {
+                problems.add("结构蓝图 " + blueprint.id() + " 的控制器坐标超出蓝图范围");
+            }
+            if (blueprint.rows() == null) {
+                problems.add("结构蓝图 " + blueprint.id() + " 的 rows 不能为空");
+                return;
+            }
+            if (dimensionsValid && blueprint.rows().size() != blueprint.height()) {
+                problems.add("结构蓝图 " + blueprint.id() + " 的 rows 行数应等于 height " + blueprint.height()
+                        + "，实际为 " + blueprint.rows().size());
+            }
+            if (!dimensionsValid) {
+                return;
+            }
+            int checkedRows = Math.min(blueprint.rows().size(), blueprint.height());
+            for (int y = 0; y < checkedRows; y++) {
+                String row = blueprint.rows().get(y);
+                if (row == null || row.isBlank()) {
+                    problems.add("结构蓝图 " + blueprint.id() + " 的第 " + (y + 1) + " 行不能为空");
+                    continue;
+                }
+                String[] tokens = row.trim().split("\\s+");
+                if (tokens.length != blueprint.width()) {
+                    problems.add("结构蓝图 " + blueprint.id() + " 的第 " + (y + 1) + " 行应有 "
+                            + blueprint.width() + " 个 token，实际为 " + tokens.length);
+                }
+                for (int x = 0; x < tokens.length; x++) {
+                    if (blueprint.legend() == null || !blueprint.legend().containsKey(tokens[x])) {
+                        problems.add("结构蓝图 " + blueprint.id() + " 的 (" + x + "," + y
+                                + ") 引用了图例中不存在的 token：" + tokens[x]);
+                    }
+                }
             }
         }
 

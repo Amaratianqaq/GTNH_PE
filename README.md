@@ -92,6 +92,7 @@ GTNH_PE/
 │     └─ static/                   index.html / styles.css / app.js / favicon.svg
 ├─ docs/
 │  ├─ design-overview.md           概要设计说明（含扩展指南）
+│  ├─ adr/0001-stone-age-content-model.md  石器时代内容模型 ADR
 │  ├─ design/stone-age.md          「荒野手作」对齐 GTNH 石器时代的设计与平衡草案
 │  ├─ plans/wilderness-and-world-map.md  小任务拆分、进度与恢复面板
 │  ├─ research/gtnh-stone-age-baseline.md  GTNH 石器时代基线调研
@@ -116,10 +117,11 @@ GTNH_PE/
 下一阶段是把「荒野手作」按 GTNH 石器时代细化，并在之后接入 PC 端 2D 开放世界地图；这部分**尚未实现**，已先拆成可暂停的小任务：
 
 - [GTNH 石器时代基线调研](docs/research/gtnh-stone-age-baseline.md)：官方 Wiki 事实、版本与本地化取舍。
+- [内容模型 ADR 0001](docs/adr/0001-stone-age-content-model.md)：工具、制作站、制作配方与多方块蓝图的数据模型和存档演进顺序。
 - [荒野手作设计草案](docs/design/stone-age.md)：内容清单、系统缺口、首次解锁节奏、平衡公式、地图纵切和待确认决策。
 - [长任务拆分与恢复面板](docs/plans/wilderness-and-world-map.md)：M0 / S / W / R 四轨任务、依赖、验收条件与暂停/继续协议。
 
-恢复开发时先读计划页顶部“恢复面板”；当前下一个任务是 **S1.1 内容模型 ADR**。
+恢复开发时先读计划页顶部“恢复面板”；当前已完成 **S1.1 内容模型 ADR 与接口骨架**，下一个任务是 **S1.2 制作槽与存档 schema v2**。
 
 ## HTTP 接口摘要
 

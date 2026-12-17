@@ -150,6 +150,8 @@ sequenceDiagram
 
 `ContentCatalog` 是经校验的只读目录，提供 `isUnlocked(requiredAge, currentAge)` 与按设备查配方等查询。解锁判断只比较时代 `order`，没有任何具体时代名分支。
 
+S1.1 已加入尚未接入玩法的静态骨架：`ToolDef`、`ToolRequirement`、`CraftingStationDef`、`CraftingRecipeDef`、`StructureBlueprintDef` 与 `BuildingDef.blueprintId`。内置内容包暂未注册这些条目，`/api/catalog` 中对应数组为空；设计决定见 [ADR 0001](adr/0001-stone-age-content-model.md)。
+
 ### 4.3 关键不变量
 
 - 任何时刻至多一项手工行动；只有它和 `enabled && active` 的设备会推进周期。

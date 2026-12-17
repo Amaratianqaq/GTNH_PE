@@ -1,0 +1,110 @@
+package com.gearbound.core.content;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ContentModelSkeletonTest {
+
+    @Test
+    void aPackCanDeclareToolsStationsCraftingRecipesAndBlueprints() {
+        ContentCatalog.Builder builder = ContentCatalog.builder("steam+skeleton/test");
+        builder.add(new SteamAgeContentPack());
+        builder.resource(new ResourceDef("gravel", "沙砾", "🪨", "raw", "测试用沙砾。"));
+        builder.resource(new ResourceDef("flint", "燧石", "🔺", "raw", "测试用燧石。"));
+        builder.tool(new ToolDef("wood_pickaxe", "木镐", "⛏️", "测试用木镐。", "pickaxe", 1, 30));
+        builder.tool(new ToolDef("flint_pickaxe", "燧石镐", "⛏️", "测试用燧石镐。", "pickaxe", 2, 64));
+        builder.building(new BuildingDef("workbench", "工作台", "🧰", "测试用制作站建筑。",
+                "frontier", 1, Map.of("wood", 2)));
+        builder.craftingStation(new CraftingStationDef("hands", "徒手制作", "✋",
+                "不需要建筑的制作站。", "frontier", null));
+        builder.craftingStation(new CraftingStationDef("workbench", "工作台制作", "🧰",
+                "需要先建好工作台。", "frontier", "workbench"));
+        builder.craftingRecipe(new CraftingRecipeDef("knap_flint", "hands", "打制燧石",
+                "把沙砾打制成燧石。", "frontier", 1_200,
+                Map.of("gravel", 1), Map.of("flint", 1)));
+        builder.craftingRecipe(new CraftingRecipeDef("test_tool_recipe", "workbench", "测试配方",
+                "需要燧石级镐的制作。", "frontier", 2_000,
+                Map.of("wood", 1), Map.of("stone", 1), List.of(new ToolRequirement("pickaxe", 2))));
+        builder.structureBlueprint(new StructureBlueprintDef("test_oven_blueprint", "测试焦炉蓝图", "🏭",
+                "仅供内容模型测试。", "frontier", 3, 3,
+                List.of("B B C", "B . B", "B B B"),
+                Map.of("B", "tag:oven_brick", "C", "tag:oven_controller", ".", "air"),
+                2, 0, true, true));
+        builder.building(new BuildingDef("test_oven", "测试焦炉", "🏭", "引用蓝图元数据的测试设备。",
+                "frontier", 1, Map.of("stone", 1), "test_oven_blueprint"));
+        builder.milestone(new MilestoneDef("first_knapped_flint", "第一块燧石", "🔺",
+                "由制作配方产出的燧石可用于里程碑。", "frontier", null,
+                List.of(new Requirement.LifetimeProduced("flint", 1))));
+
+        ContentCatalog catalog = builder.build();
+
+        assertEquals(2, catalog.tools().size());
+        assertEquals("pickaxe", catalog.findTool("flint_pickaxe").orElseThrow().family());
+        assertEquals(2, catalog.craftingStations().size());
+        assertEquals("workbench", catalog.findCraftingStation("workbench").orElseThrow().requiredBuildingId());
+        assertNull(catalog.findCraftingStation("hands").orElseThrow().requiredBuildingId());
+        assertEquals(List.of("knap_flint"),
+                catalog.craftingRecipesForStation("hands").stream().map(CraftingRecipeDef::id).toList());
+        assertEquals(List.of(new ToolRequirement("pickaxe", 2)),
+                catalog.findCraftingRecipe("test_tool_recipe").orElseThrow().toolRequirements());
+        assertEquals(3, catalog.findStructureBlueprint("test_oven_blueprint").orElseThrow().width());
+        assertEquals("test_oven_blueprint", catalog.findBuilding("test_oven").orElseThrow().blueprintId());
+        assertNull(catalog.findBuilding("kiln").orElseThrow().blueprintId());
+        assertTrue(catalog.findMilestone("first_knapped_flint").isPresent(),
+                "里程碑应能引用制作配方的产出");
+    }
+
+    @Test
+    void builtInCatalogKeepsTheNewSectionsEmptyUntilContentTasksLand() {
+        ContentCatalog catalog = ContentCatalog.steamAge();
+
+        assertTrue(catalog.tools().isEmpty());
+        assertTrue(catalog.craftingStations().isEmpty());
+        assertTrue(catalog.craftingRecipes().isEmpty());
+        assertTrue(catalog.structureBlueprints().isEmpty());
+    }
+
+    @Test
+    void invalidSkeletonDefinitionsAreReportedTogether() {
+        ContentCatalog.Builder builder = ContentCatalog.builder("broken-skeleton/test");
+        builder.add(new SteamAgeContentPack());
+        builder.tool(new ToolDef("bad_tool", "坏工具", "🔧", "测试错误。", "pickaxe", 0, 0));
+        builder.craftingStation(new CraftingStationDef("bad_station", "坏制作站", "🛠️",
+                "引用不存在的建筑。", "frontier", "not_a_building"));
+        builder.building(new BuildingDef("bad_oven", "坏烤箱", "🏭", "引用不存在的蓝图。",
+                "frontier", 1, Map.of("stone", 1), "missing_blueprint"));
+        builder.structureBlueprint(new StructureBlueprintDef("bad_blueprint", "坏蓝图", "🗺️",
+                "用于汇总错误。", "frontier", 2, 2,
+                List.of("A B", "A"),
+                Map.of("A", "tag:a"), 5, 0, true, false));
+        builder.craftingRecipe(new CraftingRecipeDef("bad_craft", "missing_station", "坏制作配方",
+                "用于汇总错误。", "frontier", 0,
+                Map.of(), Map.of("not_a_resource", 1),
+                List.of(new ToolRequirement("unknown_family", 1),
+                        new ToolRequirement("unknown_family", 2))));
+
+        ContentValidationException error = assertThrows(ContentValidationException.class, builder::build);
+        String message = error.getMessage();
+
+        assertTrue(message.contains("tier 必须大于 0"));
+        assertTrue(message.contains("maxDurability 必须大于 0"));
+        assertTrue(message.contains("引用了未知建筑：not_a_building"));
+        assertTrue(message.contains("引用了未知结构蓝图：missing_blueprint"));
+        assertTrue(message.contains("控制器坐标超出蓝图范围"));
+        assertTrue(message.contains("第 2 行应有 2 个 token，实际为 1"));
+        assertTrue(message.contains("引用了图例中不存在的 token：B"));
+        assertTrue(message.contains("引用了未知制作站：missing_station"));
+        assertTrue(message.contains("durationMillis 必须大于 0"));
+        assertTrue(message.contains("inputs 至少需要一项"));
+        assertTrue(message.contains("未知资源：not_a_resource"));
+        assertTrue(message.contains("重复提出要求"));
+        assertTrue(message.contains("没有工具定义可满足"));
+    }
+}

@@ -3,10 +3,14 @@ package com.gearbound.server.api;
 import com.gearbound.core.content.AgeDef;
 import com.gearbound.core.content.BuildingDef;
 import com.gearbound.core.content.ContentCatalog;
+import com.gearbound.core.content.CraftingRecipeDef;
+import com.gearbound.core.content.CraftingStationDef;
 import com.gearbound.core.content.GatherActionDef;
 import com.gearbound.core.content.MilestoneDef;
 import com.gearbound.core.content.RecipeDef;
 import com.gearbound.core.content.ResourceDef;
+import com.gearbound.core.content.StructureBlueprintDef;
+import com.gearbound.core.content.ToolDef;
 import com.gearbound.server.config.GameProperties;
 import com.gearbound.server.persistence.SaveGame;
 
@@ -27,7 +31,11 @@ public record CatalogResponse(
         List<GatherActionDef> actions,
         List<BuildingDef> buildings,
         List<RecipeDef> recipes,
-        List<MilestoneDef> milestones
+        List<MilestoneDef> milestones,
+        List<ToolDef> tools,
+        List<CraftingStationDef> craftingStations,
+        List<CraftingRecipeDef> craftingRecipes,
+        List<StructureBlueprintDef> structureBlueprints
 ) {
 
     public static CatalogResponse from(ContentCatalog catalog, GameProperties properties) {
@@ -43,7 +51,11 @@ public record CatalogResponse(
                 catalog.actions(),
                 catalog.buildings(),
                 catalog.recipes(),
-                catalog.milestones()
+                catalog.milestones(),
+                catalog.tools(),
+                catalog.craftingStations(),
+                catalog.craftingRecipes(),
+                catalog.structureBlueprints()
         );
     }
 }

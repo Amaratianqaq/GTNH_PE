@@ -1,0 +1,139 @@
+# ADR 0001：石器时代内容模型与接口骨架
+
+| 项目 | 内容 |
+|---|---|
+| 状态 | 已采纳（S1.1 接口骨架已落地；运行时行为留给 S1.2/S1.3） |
+| 日期 | 2026-12-17 |
+| 关联任务 | S1.1；直接影响 S1.2、S1.3、S1.6、S1.8、W1.1、W1.3、W1.8 |
+| 关联文档 | [荒野手作设计草案](../design/stone-age.md)、[任务拆分与恢复面板](../plans/wilderness-and-world-map.md) |
+
+## 1. 背景
+
+当前内核只有四类“会产生玩法结果”的内容：`GatherActionDef`（手工采集）、`BuildingDef`（可建/可放设备）、`RecipeDef`（设备循环配方）、`MilestoneDef`（里程碑）。它们足以验证“采集 → 烧炭 → 熔炼 → 蒸汽”，但无法表达石器时代必需的三件事：
+
+1. **制作**：没有设备的徒手制作（如处理沙砾）、需要在工作台完成的制作、以及同一条配方多个输出。
+2. **工具**：工具是制作/采集的条件，有不被配方消耗的耐久、会损坏、可修理；不是普通材料。
+3. **多方块与图纸**：焦炉、冶炼炉的物理占地和控制器/端口约束必须有一份内容定义，地图层、配方层和 UI 才能引用同一份数据。
+
+与此同时，S1.1 只应建立**可验证的定义与校验骨架**，不提前决定全部数值、不引入 ECS/脚本引擎、不改动现有玩法状态与存档格式。
+
+## 2. 决策摘要
+
+- 新增四类内容定义：`ToolDef`、`CraftingStationDef`、`CraftingRecipeDef`、`StructureBlueprintDef`；`ToolRequirement` 只作为制作配方的值对象。
+- **设备配方 `RecipeDef` 保持原语义**：属于某类可建/可放设备实例，在 `GameEngine.advance` 中自动循环。制作配方属于**制作站**，由后续新增的单一“当前制作任务”推进，不建造成设备实例。
+- **工具与工具条件**：`ToolDef` 以 `(family, tier)` 表示工具类别和可用等级；制作配方用 `ToolRequirement(family, minTier)` 提出要求。工具不被配方消耗，使用只减少耐久。
+- **燃料与流体先保持普通资源计数**：S 轨首版不新增 `FluidDef` 或管网类型；燃料作为配方输入，杂酚油/熔岩/熔融金属按整数资源单位记账，`ResourceDef.category` 负责界面分类。真正的管网、容量与槽位留给 W 轨。
+- **蓝图用 2D 网格元数据首版**：`StructureBlueprintDef` 由行 token + legend + 控制器坐标组成，`BuildingDef` 增加可选的 `blueprintId` 引用。S1.1 只校验形状；旋转/共墙/地块选择器语义由 W1.1/W1.8 定稿。
+- **目录与 JSON 立即暴露新列表**：`ContentCatalog` 与 `/api/catalog` 增加四个空列表；现有前端会忽略未知字段，内置内容包在 S1.1 仍不注册任何新条目。
+- **状态与存档不在本任务变化**：schema 仍为 1。S1.2 引入 schema v2 时一次性加入制作槽、保留的 `toolDurability` 字段与 v1→v2 迁移；S1.3 使用同一 v2 字段，不再单独升版；W1.3 的世界状态才升到 v3。
+
+## 3. 具体模型
+
+### 3.1 工具：`ToolDef` 与 `ToolRequirement`
+
+```java
+public record ToolDef(
+        String id, String name, String icon, String description,
+        String family, int tier, int maxDurability) {}
+
+public record ToolRequirement(String family, int minTier) {}
+```
+
+- `id` 是具体工具（如 `flint_pickaxe`、`iron_hammer`）；`family` 是工具类别（如 `pickaxe`、`hammer`、`saw`）；`tier` 从 1 起，越高代表材料/等级越好；`maxDurability > 0`。
+- 制作配方可以要求“任意一把 `family`、`tier ≥ minTier` 的可用工具”。不强制具体工具 ID，便于以后替换材料而保持配方不变。
+- 配方校验会确认：`toolRequirements` 非空列表、同一配方对同一 `family` 最多一条、并且目录里确实存在满足条件的 `ToolDef`。否则内容错误在启动时暴露。
+- 运行时（S1.3）的选择规则预先钉死：从所有已拥有、耐久 > 0 且满足要求的工具中，选 `tier` 最低的一把；同 tier 选当前耐久最低的一把；再按工具 ID 字典序破平。这样不会为了普通制作先用掉更好的工具，且结果确定。
+- 工具在“周期开始”时消耗耐久（具体每次消耗多少由工具/配方属性在 S1.2 ADR 或实现中确定，首版先定为 1）；**本周期仍会完成**，随后耐久为 0 的工具视为损坏，后续配方不会选它。修理配方/动作把耐久补回 `maxDurability`，不会永久丢失工具。运行状态只保存“拥有的工具 → 剩余耐久”，不保存派生的 broken 标志。
+
+**不在 S1.1 做**：工具实例品质、多个同名工具、Tinkers 词条/部件替换；这些需要时再迁移，不预先塞进记录。
+
+### 3.2 制作站与制作配方：`CraftingStationDef` / `CraftingRecipeDef`
+
+```java
+public record CraftingStationDef(
+        String id, String name, String icon, String description,
+        String requiredAge, String requiredBuildingId) {}
+
+public record CraftingRecipeDef(
+        String id, String stationId, String name, String description,
+        String requiredAge, long durationMillis,
+        Map<String, Integer> inputs, Map<String, Integer> outputs,
+        List<ToolRequirement> toolRequirements) {}
+```
+
+- `requiredBuildingId == null` 的制作站无需建筑，例如 `hands`（徒手制作）；非空时该建筑必须已经建成，例如 `workbench` 制作站引用工作台建筑。制作站不是 `MachineState` 实例。
+- 制作配方属于 `stationId`，写入 `inputs`（必须非空）、`outputs`（必须非空，支持多输出）、`durationMillis > 0`，并可带 0 条或多条工具要求；另提供不带工具要求的 8 参数便捷构造器。
+- 可用性 = 时代满足 `requiredAge` 且制作站要求（若需要建筑）已建成。`requiredAge` 不能早于制作站或所需建筑的解锁时代。
+- 运行时（S1.2）只设一个“当前制作任务”槽：同一时间玩家只能推进一条制作配方，它和手工采集行动、设备循环并行。选定/切换时重置制作进度；切换前界面确认；一次周期在开始时扣除输入与工具耐久，完成时入库输出。工具/输入不足时待机，不静默吞唯一关键物品。
+- 为什么不让工作台成为普通 `RecipeDef` 设备：徒手制作没有设备实例；制作需要工具条件、单任务槽与不同的 UI 语义。强行共用会让 `MachineState` 既表示自动设备又表示制作站，破坏现有设备模拟的清晰性。
+- 现有 `RecipeDef` 在 S1.1 **不增加工具字段**。如果后续证明某些机器配方也需要工具条件，再以兼容方式扩展；首版铁工具/板材相关工具条件走 `CraftingRecipeDef`。
+
+### 3.3 燃料与流体的 S 轨简化
+
+- 首版没有新的流体类型。`ResourceDef.category = "fluid"` 已足够把杂酚油、熔岩、熔融金属、水等分组展示；所有数量是整数资源单位。
+- 燃料作为配方的显式输入：例如熔炉配方可直接消耗“原木 1 份”或“木炭 1 份”；冶炼炉首版以每批配方消耗 1 份熔岩。它没有 Minecraft 的燃烧时间缓冲，但**材料关系与每次消耗可被确定性结算**，且不会先造一个半成品燃料系统。
+- GTNH 的“250L 杂酚油/一根原木”在内容文档中保留对应关系，本地显示为整数单位（如 1 份）；如果将来要展示升/毫桶，只在展示层换算，不改变存档语义。
+- 真实流体容器、管道拓扑、容量上限与槽位属于 W 轨的容器/后续阶段；S 轨不预先实现 `FluidDef`、`FuelDef` 或 `EnergyNetwork`。
+
+### 3.4 多方块蓝图：`StructureBlueprintDef` 与 `BuildingDef.blueprintId`
+
+```java
+public record StructureBlueprintDef(
+        String id, String name, String icon, String description, String requiredAge,
+        int width, int height,
+        List<String> rows, Map<String, String> legend,
+        int controllerX, int controllerY,
+        boolean allowRotation, boolean allowWallSharing) {}
+```
+
+示例（仅说明格式，不是最终焦炉数值）：
+
+```text
+rows = ["B B C", "B . B", "B B B"]
+legend = { B: "tag:oven_brick", C: "tag:oven_controller", .: "air" }
+controller = (2, 0)，allowRotation = true，allowWallSharing = true
+```
+
+- S1.1 校验：宽高 > 0；行数严格等于 height；每行按空白拆分的 token 数严格等于 width；每个 token 在 legend 中有映射；legend 键值非空；控制器坐标在蓝图内。
+- token 的选择器语义（`tag:`、具体地块 ID、`air` 等）、旋转后的控制器/端口朝向、相邻蓝图共墙与结构失效，由 W1.1/W1.8 在已有定义上实现；不塞进内容注册阶段。
+- `BuildingDef` 增加可选 `blueprintId` 组件，并保留原有 7 参数构造器（默认 `null`），所以现有 7 个蒸汽内容建筑不改一行；只有当 `blueprintId` 非空时才要求目录中存在对应蓝图。S1.6/S1.8 会把焦炉/冶炼炉设备指向各自蓝图。
+- 蓝图元数据按默认 D2 **俯视 2D 网格** 设计。如果用户在 D2 改选侧视多层建筑，必须先在 W1.1 修改本记录再写地图代码；S 轨首版不依赖它即可运行。
+
+### 3.5 目录、校验与 API 暴露
+
+- `ContentCatalog` 新增 `tools()`、`craftingStations()`、`craftingRecipes()`、`structureBlueprints()`、`findTool` / `findCraftingStation` / `findCraftingRecipe` / `findStructureBlueprint`、`craftingRecipesForStation`。
+- `ContentCatalog.Builder` 新增 `tool(...)`、`craftingStation(...)`、`craftingRecipe(...)`、`structureBlueprint(...)`；都走现有 `put(...)` 的重复/空 ID 汇总校验。
+- 新增校验会在 `build()` 时汇总：工具 tier/耐久、制作站所需建筑引用与时代、蓝图网格与控制器、设备蓝图引用、制作配方站点/时长/输入输出/工具要求。制作配方输出同时计入已有“最早产出时代”表，供未来里程碑条件检查。
+- `CatalogResponse`（`/api/catalog`）追加四个数组：`tools`、`craftingStations`、`craftingRecipes`、`structureBlueprints`。当前离线内置目录中它们都是空数组；前端无需改动即可忽略未知字段，后续任务再用它们渲染 UI。
+
+## 4. 状态与存档演进
+
+本 ADR 明确后续迁移顺序，避免两个轨各自加字段造成重复升版：
+
+| 阶段 | schemaVersion | 状态变化 | 迁移要求 |
+|---|---:|---|---|
+| S1.1（本任务） | 1 | 无；只加静态定义 | 无 |
+| S1.2 | 2 | 增加 `activeCraftingId`、`craftingProgressMillis`、`toolDurability`（预留，先为空） | 实现 v1→v2：旧档补默认值（null/0/空 map）；读档支持 v1 与 v2 |
+| S1.3 | 2 | 启用 `toolDurability` 的耐久/修理逻辑，不再加字段 | 用 S1.2 的迁移测试覆盖旧工具默认空档 |
+| W1.3 | 3 | 加入 `world` 状态（按 W1.1 划分归属） | 实现 v2→v3 并链式迁移 v1→v2→v3；v1 档不会因缺少世界字段被拒 |
+
+`toolDurability` 首版是 `Map<String, Long>`：键为 `ToolDef.id`，值为剩余耐久（0 表示已拥有但损坏；无键表示未拥有）。本版不保存同名工具的多个实例；`maxDurability` 从当前目录读取，因此修改数值无需改存档。
+
+> S1.2 若在实现中发现本表与原计划的字段名/迁移方式冲突，应先更新本 ADR，再改代码与计划页；不能让 schema 版本号在没有迁移的情况下跳变。
+
+## 5. 被否决的替代方案
+
+| 方案 | 否决原因 |
+|---|---|
+| 把所有制作塞进现有 `RecipeDef`，工作台当普通设备 | 徒手制作没有设备实例；工具条件、单制作槽、制作 UI 与自动设备循环语义不同；会污染 `MachineState` |
+| 引入通用 ECS/脚本内容引擎 | 首版只需要几个强类型记录；ECS 会放大测试、存档迁移与 UI 成本，违背“小任务”拆分 |
+| 现在就做流体/燃料管网 | 石器时代首版需要的是材料关系与可预期节奏；流体容器/管网应由世界轨真实需要驱动 |
+| 把蓝图规则写在 world 包或前端里 | 内容定义、校验、UI 展示与地图实例化必须共用同一数据；否则会出现两套自相矛盾的焦炉规则 |
+| 先加状态字段再说，不先写 ADR | 状态字段会立刻波及 GameState 构造器、所有测试夹具、存档 JSON 与校验，必须先定迁移顺序 |
+
+## 6. 后果与后续任务
+
+- S1.1 只新增静态定义与校验，因此现有 21 项测试行为不变、存档与游戏循环零影响；新增 3 个内容骨架测试，其中 1 个验证制作配方可作为里程碑产出来源。
+- S1.2 必须补齐：制作任务槽与 `advance` 行为、`GameState` schema v2 与 v1 迁移、命令/API 与 `SaveStateValidator` 校验。在完成之前，新定义不会产生玩法效果。
+- S1.3 启用工具持有/消耗/修理；S1.6/S1.8 注册焦炉、冶炼炉内容与蓝图引用；W1.8 消费同一蓝图元数据做真实多方块校验。
+- 本次代码入口：`game-core/.../content/ToolDef.java`、`ToolRequirement.java`、`CraftingStationDef.java`、`CraftingRecipeDef.java`、`StructureBlueprintDef.java`、`BuildingDef.java`、`ContentCatalog.java`；接口测试入口 `ContentModelSkeletonTest.java` 与 `GameApiTest.java`。

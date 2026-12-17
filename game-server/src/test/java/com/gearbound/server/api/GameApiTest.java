@@ -57,6 +57,10 @@ class GameApiTest {
                 .path("requirements").get(0).path("type").asText());
         assertEquals(1000, catalog.path("tickMillis").asLong());
         assertEquals(28800, catalog.path("offlineCapSeconds").asLong());
+        assertEquals(0, catalog.path("tools").size());
+        assertEquals(0, catalog.path("craftingStations").size());
+        assertEquals(0, catalog.path("craftingRecipes").size());
+        assertEquals(0, catalog.path("structureBlueprints").size());
 
         JsonNode initial = readState(rest.getForEntity("/api/state", String.class));
         assertEquals("frontier", initial.path("ageId").asText());
