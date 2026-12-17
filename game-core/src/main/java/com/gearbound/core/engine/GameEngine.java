@@ -393,7 +393,8 @@ public final class GameEngine {
         // 按实例建成顺序贪心分配短缺原料，保证同一存档每次模拟结果相同。
         for (MachineWork machine : machines) {
             if (machine.enabled && !machine.active && machine.recipe != null
-                    && canAfford(stock, machine.recipe.inputs())) {
+                    && canAfford(stock, machine.recipe.inputs())
+                    && canAfford(stock, machine.recipe.reusableInputs())) {
                 consume(stock, machine.recipe.inputs());
                 machine.active = true;
                 machine.progress = 0;

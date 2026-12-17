@@ -484,9 +484,21 @@ function recipeOutputChips(recipe) {
     return resourceOutputs + toolOutputs || '<span class="io-chip io-none">无产出</span>';
 }
 
+function reusableInputChips(amounts) {
+    return Object.entries(amounts || {}).map(([id, amount]) => {
+        const resource = app.maps.resources.get(id);
+        return `<span class="io-chip is-catalyst" title="需要持有 ${esc(resource?.name || id)} ${amount}，但不会被消耗">
+            <span aria-hidden="true">${resource?.icon || '•'}</span>
+            <span>${esc(resource?.name || id)}</span>
+            <b>×${amount}</b>
+            <small>不消耗</small>
+        </span>`;
+    }).join('');
+}
+
 function recipeFlow(recipe) {
     return `<div class="recipe-flow">
-        <div class="io-group">${amountChips(recipe.inputs)}</div>
+        <div class="io-group">${amountChips(recipe.inputs)}${reusableInputChips(recipe.reusableInputs)}</div>
         <span class="flow-arrow" aria-hidden="true">→</span>
         <div class="io-group">${recipeOutputChips(recipe)}</div>
         <span class="cycle-time">${esc(fmtDuration(recipe.durationMillis))}</span>
@@ -1518,7 +1530,7 @@ function helpModalHtml() {
             <h2 id="help-title">把双手交给机器</h2>
             <div class="help-grid">
                 <article><span class="help-number">01</span><h3>采集、打制与工具</h3><p>伐木、挖取沙砾、取沙、挖黏土、采石、拾矿会自动循环；同一时间只进行一项。在「手工制作」把三捧沙砾打成一块燧石，原木劈成木板、木棍；工具在采集/制作周期开始时扣耐久，损坏后可以修理。研钵把沙砾出燧石提升到 2:1；熔炉用木材作燃料，炼铜锡、烧砖与焦炉砖。焦炉砖可搭焦炉，干馏木炭并收集杂酚油、炼焦煤；杂酚油加木棍与纤维可扎火把。铜锭、燧石、木板与木棍还能做矿物探测器，缩短铜锡小矿/矿脉的采集周期。</p></article>
-                <article><span class="help-number">02</span><h3>建工作台与设备，选择配方</h3><p>在工坊建工作台，解锁木制/燧石工具与更快的劈板配方；建好的设备从共享材料库扣输入，完成周期后入库输出，原料不足就待机，可以暂停、继续，也可以建多台。</p></article>
+                <article><span class="help-number">02</span><h3>建工作台与设备，选择配方</h3><p>在工坊建工作台，解锁木制/燧石工具与更快的劈板配方；设备从共享材料库扣输入，完成周期后入库输出，原料不足就待机，可暂停、继续或多台并行。冶炼炉以熔岩为燃料：矿石一份熔成一份熔融金属（不翻倍），3 熔融铜 + 1 熔融锡合金成 4 熔融青铜，再倒入模具浇铸；黏土锭模一次性消耗，石质锭模需持有但不消耗。</p></article>
                 <article><span class="help-number">03</span><h3>领取里程碑，进入下一时代</h3><p>时代里程碑列出明确的时代推进条件。达成后手动领取，立即解锁新行动、设备和配方。当前内容包从荒野手作推进到蒸汽时代，再到蒸汽核心。</p></article>
                 <article><span class="help-number">04</span><h3>关掉页面也会继续</h3><p>进度按本地服务的最后一次同步向前结算，离线效率 100%，最多计入 ${esc(cap)}。超过上限的时长会跳过，并在回来时明确告诉你。</p></article>
             </div>

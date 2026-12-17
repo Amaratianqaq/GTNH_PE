@@ -1169,6 +1169,17 @@ a {
     font-style: italic;
 }
 
+.io-chip.is-catalyst {
+    border-style: dashed;
+    color: var(--muted);
+}
+
+.io-chip.is-catalyst small {
+    color: var(--brass-bright);
+    font-size: 10px;
+    margin-left: 2px;
+}
+
 .cycle-time {
     flex: 0 0 auto;
     margin-left: auto;

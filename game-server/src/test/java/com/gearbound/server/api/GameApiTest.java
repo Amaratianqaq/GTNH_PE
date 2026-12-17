@@ -60,7 +60,8 @@ class GameApiTest {
         assertEquals(28800, catalog.path("offlineCapSeconds").asLong());
         assertEquals(5, catalog.path("tools").size());
         assertEquals(2, catalog.path("craftingStations").size());
-        assertEquals(10, catalog.path("craftingRecipes").size());
+        assertEquals(12, catalog.path("craftingRecipes").size());
+        assertEquals(26, catalog.path("recipes").size());
         assertTrue(catalog.path("tools").findValuesAsText("id").contains("flint_pickaxe"));
         assertTrue(catalog.path("craftingRecipes").findValuesAsText("id").contains("knap_flint"));
         assertEquals(1, catalog.path("structureBlueprints").size());

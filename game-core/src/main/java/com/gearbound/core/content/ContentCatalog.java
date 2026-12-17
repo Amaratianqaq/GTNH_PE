@@ -418,6 +418,16 @@ public final class ContentCatalog {
                 }
                 validateAmounts(problems, resources, "配方 " + recipe.id(), "inputs", recipe.inputs(), true);
                 validateAmounts(problems, resources, "配方 " + recipe.id(), "outputs", recipe.outputs(), false);
+                validateAmounts(problems, resources, "配方 " + recipe.id(), "reusableInputs",
+                        recipe.reusableInputs(), true);
+                if (recipe.inputs() != null && recipe.reusableInputs() != null) {
+                    for (String resourceId : recipe.reusableInputs().keySet()) {
+                        if (recipe.inputs().containsKey(resourceId)) {
+                            problems.add("配方 " + recipe.id()
+                                    + " 的 reusableInputs 不能与 inputs 重叠：" + resourceId);
+                        }
+                    }
+                }
                 noteProduction(recipe.requiredAge(), recipe.outputs(), orderById, earliestProductionOrder);
             }
 

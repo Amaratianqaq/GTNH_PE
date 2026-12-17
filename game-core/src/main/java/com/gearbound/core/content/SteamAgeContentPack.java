@@ -53,6 +53,10 @@ public final class SteamAgeContentPack implements ContentPack {
         b.resource(new ResourceDef("charcoal", "木炭", "⚫", "fuel", "由原木干馏而成，熔炉与锅炉的燃料。"));
         b.resource(new ResourceDef("coke", "焦煤", "◼️", "fuel", "煤在焦炉中干馏成的致密燃料，火力持久。"));
         b.resource(new ResourceDef("water", "清水", "💧", "fluid", "手压水井抽出的清水，锅炉的原料。"));
+        b.resource(new ResourceDef("lava", "熔岩", "🌋", "fluid", "岩缝间流出的灼热熔岩；冶炼炉的燃料。"));
+        b.resource(new ResourceDef("molten_copper", "熔融铜", "🟠", "fluid", "冶炼炉中熔化的铜，可合金成青铜。"));
+        b.resource(new ResourceDef("molten_tin", "熔融锡", "⚪", "fluid", "冶炼炉中熔化的锡，与熔融铜按 3:1 合金成青铜。"));
+        b.resource(new ResourceDef("molten_bronze", "熔融青铜", "🥉", "fluid", "3 份熔融铜与 1 份熔融锡合成 4 份熔融青铜，可浇铸成锭。"));
         b.resource(new ResourceDef("creosote", "杂酚油", "🛢️", "fluid", "焦炉干馏原木得到的副产物；与木棍、纤维扎成火把。"));
         b.resource(new ResourceDef("copper_ingot", "铜锭", "🟤", "metal", "冶炼后的铜，青铜的两种原料之一。"));
         b.resource(new ResourceDef("tin_ingot", "锡锭", "🔘", "metal", "熔点较低的灰白色金属锭。"));
@@ -61,6 +65,8 @@ public final class SteamAgeContentPack implements ContentPack {
         b.resource(new ResourceDef("brick", "砖", "🧱", "part", "黏土与沙在熔炉里烧成的砖。"));
         b.resource(new ResourceDef("fire_brick", "焦炉砖", "🟥", "part", "掺入沙砾烧成的耐火砖，供焦炉使用。"));
         b.resource(new ResourceDef("torch", "火把", "🔥", "part", "杂酚油浸透的引火物，为后续夜间探索与照明准备的照明物资。"));
+        b.resource(new ResourceDef("clay_mold_ingot", "黏土锭模", "🧱", "part", "手工捏制的黏土锭模；浇铸一次后就会碎裂。"));
+        b.resource(new ResourceDef("stone_mold_ingot", "石质锭模", "🪨", "part", "凿出来的石质锭模；浇铸时需持有，但不会被消耗。"));
         b.resource(new ResourceDef("bronze_plate", "青铜板", "🟫", "part", "可用于制造齿轮、管路与锅炉的板材。"));
         b.resource(new ResourceDef("bronze_gear", "青铜齿轮", "⚙️", "part", "由青铜板切削而成，传递动力。"));
         b.resource(new ResourceDef("bronze_pipe", "青铜管", "🪈", "part", "卷入蒸汽与压力的金属管道。"));
@@ -94,6 +100,9 @@ public final class SteamAgeContentPack implements ContentPack {
         b.action(new GatherActionDef("gather_coal", "采煤", "⬛",
                 "用任意可用镐从浅层煤脉采下煤块；每次消耗 1 点镐耐久。",
                 "frontier", 4_000, counts("coal", 1), List.of(new ToolRequirement("pickaxe", 1))));
+        b.action(new GatherActionDef("gather_lava", "舀取熔岩", "🌋",
+                "在岩缝的熔岩池边舀取一份熔岩；它是冶炼炉的燃料。",
+                "frontier", 8_000, counts("lava", 1)));
         b.action(new GatherActionDef("chop_with_wood_axe", "斧伐林木", "🪓",
                 "用任意可用斧砍伐，一次得到两块原木；每次消耗 1 点斧耐久。",
                 "frontier", 2_000, counts("wood", 2), List.of(new ToolRequirement("axe", 1))));
@@ -137,6 +146,9 @@ public final class SteamAgeContentPack implements ContentPack {
         b.building(new BuildingDef("coke_oven", "焦炉", "🧱",
                 "3×3 空心焦炉。把原木干馏成木炭并收集杂酚油，也可把煤炼成焦煤；当前以抽象设备与蓝图元数据运行，尚不要求真实摆放。",
                 "frontier", 2, counts("fire_brick", 8, "stone", 8), "coke_oven_blueprint"));
+        b.building(new BuildingDef("smeltery", "冶炼炉", "🌋",
+                "匠魂式冶炼炉的抽象设备入口。每份熔岩支持一次熔化或合金：铜锡矿石不翻倍，3 份熔融铜 + 1 份熔融锡 → 4 份熔融青铜，再用锭模浇铸；真实 3×3 蓝图摆放留待后续。",
+                "frontier", 1, counts("brick", 8, "fire_brick", 4, "copper_ingot", 2)));
         b.building(new BuildingDef("kiln", "炭窑", "🔥",
                 "把原木闷烧成木炭。第一批炉火从这里开始。",
                 "frontier", 2, counts("stone", 12, "wood", 8)));
@@ -232,6 +244,24 @@ public final class SteamAgeContentPack implements ContentPack {
         b.recipe(new RecipeDef("coke_coal", "coke_oven", "炼焦煤",
                 "两块煤在焦炉中炼成一块焦煤。",
                 "frontier", 6_000, counts("coal", 2), counts("coke", 1)));
+        b.recipe(new RecipeDef("melt_copper_ore", "smeltery", "熔化铜矿石",
+                "一份铜矿石加一份熔岩，熔成一份熔融铜；不额外增加金属量。",
+                "frontier", 4_000, counts("copper_ore", 1, "lava", 1), counts("molten_copper", 1)));
+        b.recipe(new RecipeDef("melt_tin_ore", "smeltery", "熔化锡矿石",
+                "一份锡矿石加一份熔岩，熔成一份熔融锡；同样不翻倍。",
+                "frontier", 4_000, counts("tin_ore", 1, "lava", 1), counts("molten_tin", 1)));
+        b.recipe(new RecipeDef("alloy_bronze", "smeltery", "合金青铜",
+                "三份熔融铜、一份熔融锡和一份熔岩，合成四份熔融青铜；金属单位守恒。",
+                "frontier", 6_000, counts("molten_copper", 3, "molten_tin", 1, "lava", 1),
+                counts("molten_bronze", 4)));
+        b.recipe(new RecipeDef("cast_bronze_clay", "smeltery", "浇铸青铜锭（黏土模）",
+                "四份熔融青铜注入黏土锭模，得到四块青铜锭；黏土模一次性消耗。",
+                "frontier", 2_500, counts("molten_bronze", 4, "clay_mold_ingot", 1),
+                counts("bronze_ingot", 4)));
+        b.recipe(new RecipeDef("cast_bronze_stone", "smeltery", "浇铸青铜锭（石模）",
+                "四份熔融青铜注入石质锭模，得到四块青铜锭；模具只是持有，不会被消耗。",
+                "frontier", 2_500, counts("molten_bronze", 4), counts("bronze_ingot", 4),
+                counts("stone_mold_ingot", 1)));
     }
 
     private static void registerMilestones(ContentCatalog.Builder b) {
@@ -308,6 +338,12 @@ public final class SteamAgeContentPack implements ContentPack {
                 "木板、木棍、燧石与一块铜锭做成探矿针；解锁铜锡的小矿与浅层矿脉行动。", "frontier", 3_000,
                 counts("planks", 1, "sticks", 1, "flint", 1, "copper_ingot", 1),
                 counts(), List.of(), List.of("mineral_detector")));
+        b.craftingRecipe(new CraftingRecipeDef("form_clay_mold", "workbench", "捏制黏土锭模",
+                "两份黏土压成一只一次性的锭模。", "frontier", 1_200,
+                counts("clay", 2), counts("clay_mold_ingot", 1)));
+        b.craftingRecipe(new CraftingRecipeDef("carve_stone_mold", "workbench", "凿制石质锭模",
+                "三块石块凿成可反复使用的石质锭模。", "frontier", 2_000,
+                counts("stone", 3), counts("stone_mold_ingot", 1)));
     }
 
     private static void registerStructureBlueprints(ContentCatalog.Builder b) {

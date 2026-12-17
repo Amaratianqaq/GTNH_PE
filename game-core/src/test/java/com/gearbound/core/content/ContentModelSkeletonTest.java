@@ -128,6 +128,8 @@ class ContentModelSkeletonTest {
         builder.oreSite(new OreSiteDef("bad_ore_site_mismatch", "不一致矿点", "🔺",
                 "用于汇总错误。", "frontier", "stone", "small_ore", 5, 123,
                 List.of(), false, "gather_copper"));
+        builder.recipe(new RecipeDef("bad_reusable", "kiln", "坏可复用输入", "用于汇总错误。",
+                "frontier", 1_000, Map.of("wood", 1), Map.of("charcoal", 1), Map.of("wood", 1)));
 
         ContentValidationException error = assertThrows(ContentValidationException.class, builder::build);
         String message = error.getMessage();
@@ -157,5 +159,6 @@ class ContentModelSkeletonTest {
         assertTrue(message.contains("矿点 bad_ore_site 引用了未知采集行动：missing_action"));
         assertTrue(message.contains("矿点 bad_ore_site_mismatch 的周期与采集行动 gather_copper 不一致"));
         assertTrue(message.contains("矿点 bad_ore_site_mismatch 的产出与采集行动 gather_copper 不一致"));
+        assertTrue(message.contains("配方 bad_reusable 的 reusableInputs 不能与 inputs 重叠：wood"));
     }
 }
