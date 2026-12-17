@@ -27,6 +27,9 @@ class ContentCatalogTest {
         assertEquals(26, catalog.craftingRecipes().size());
         assertEquals(2, catalog.structureBlueprints().size());
         assertEquals(6, catalog.oreSites().size());
+        assertEquals(11, catalog.quests().size());
+        assertEquals(6, catalog.quests().stream().filter(QuestDef::main).count());
+        assertEquals(5, catalog.quests().stream().filter(quest -> !quest.main()).count());
         assertEquals("frontier", catalog.initialAgeId());
         assertEquals("bronze", catalog.ages().get(1).id());
         assertTrue(catalog.isUnlocked("frontier", "steam"));

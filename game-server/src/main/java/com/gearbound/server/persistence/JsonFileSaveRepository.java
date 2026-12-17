@@ -43,6 +43,9 @@ public class JsonFileSaveRepository implements SaveRepository {
             if (version == 1) {
                 LegacySaveV1.SaveGame legacy = objectMapper.treeToValue(root, LegacySaveV1.SaveGame.class);
                 save = SaveMigrations.fromV1(legacy);
+            } else if (version == 2) {
+                LegacySaveV2.SaveGame legacy = objectMapper.treeToValue(root, LegacySaveV2.SaveGame.class);
+                save = SaveMigrations.fromV2(legacy);
             } else if (version == SaveGame.CURRENT_SCHEMA_VERSION) {
                 save = objectMapper.treeToValue(root, SaveGame.class);
             } else {

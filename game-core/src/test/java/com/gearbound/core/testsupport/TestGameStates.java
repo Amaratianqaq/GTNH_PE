@@ -24,13 +24,15 @@ public final class TestGameStates {
         }
         return new GameState(state.ageId(), state.activeActionId(), state.actionProgressMillis(),
                 resources, lifetime, state.machines(), state.claimedMilestones(),
-                state.activeCraftingId(), state.craftingProgressMillis(), state.toolDurability());
+                state.activeCraftingId(), state.craftingProgressMillis(), state.toolDurability(),
+                state.claimedQuests());
     }
 
     public static GameState withAge(GameState state, String ageId) {
         return new GameState(ageId, state.activeActionId(), state.actionProgressMillis(),
                 state.resources(), state.lifetimeProduced(), state.machines(), state.claimedMilestones(),
-                state.activeCraftingId(), state.craftingProgressMillis(), state.toolDurability());
+                state.activeCraftingId(), state.craftingProgressMillis(), state.toolDurability(),
+                state.claimedQuests());
     }
 
     public static GameState withLifetime(GameState state, String resourceId, long amount) {
@@ -38,13 +40,14 @@ public final class TestGameStates {
         lifetime.merge(resourceId, amount, TestGameStates::cappedAdd);
         return new GameState(state.ageId(), state.activeActionId(), state.actionProgressMillis(),
                 state.resources(), lifetime, state.machines(), state.claimedMilestones(),
-                state.activeCraftingId(), state.craftingProgressMillis(), state.toolDurability());
+                state.activeCraftingId(), state.craftingProgressMillis(), state.toolDurability(),
+                state.claimedQuests());
     }
 
     public static GameState withCrafting(GameState state, String recipeId, long progressMillis) {
         return new GameState(state.ageId(), state.activeActionId(), state.actionProgressMillis(),
                 state.resources(), state.lifetimeProduced(), state.machines(), state.claimedMilestones(),
-                recipeId, progressMillis, state.toolDurability());
+                recipeId, progressMillis, state.toolDurability(), state.claimedQuests());
     }
 
     public static GameState withTool(GameState state, String toolId, long durability) {
@@ -52,7 +55,7 @@ public final class TestGameStates {
         tools.put(toolId, durability);
         return new GameState(state.ageId(), state.activeActionId(), state.actionProgressMillis(),
                 state.resources(), state.lifetimeProduced(), state.machines(), state.claimedMilestones(),
-                state.activeCraftingId(), state.craftingProgressMillis(), tools);
+                state.activeCraftingId(), state.craftingProgressMillis(), tools, state.claimedQuests());
     }
 
     private static long cappedAdd(long left, long right) {

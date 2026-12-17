@@ -21,7 +21,8 @@ public record GameState(
         Set<String> claimedMilestones,
         String activeCraftingId,
         long craftingProgressMillis,
-        Map<String, Long> toolDurability
+        Map<String, Long> toolDurability,
+        Set<String> claimedQuests
 ) {
 
     /**
@@ -49,10 +50,12 @@ public record GameState(
         claimedMilestones = Collections.unmodifiableSet(
                 new LinkedHashSet<>(Objects.requireNonNull(claimedMilestones, "claimedMilestones")));
         toolDurability = orderedNonNegative(toolDurability, "toolDurability");
+        claimedQuests = Collections.unmodifiableSet(
+                new LinkedHashSet<>(Objects.requireNonNull(claimedQuests, "claimedQuests")));
     }
 
     public static GameState initial(String ageId) {
-        return new GameState(ageId, null, 0, Map.of(), Map.of(), List.of(), Set.of(), null, 0, Map.of());
+        return new GameState(ageId, null, 0, Map.of(), Map.of(), List.of(), Set.of(), null, 0, Map.of(), Set.of());
     }
 
     private static Map<String, Long> orderedNonNegative(Map<String, Long> source, String field) {

@@ -79,6 +79,11 @@ public class GameController {
         return gameService.claimMilestone(requireText(request.milestoneId(), "milestoneId"));
     }
 
+    @PostMapping("/commands/claim-quest")
+    public StateResponse claimQuest(@RequestBody ClaimQuestRequest request) {
+        return gameService.claimQuest(requireText(request.questId(), "questId"));
+    }
+
     @PostMapping("/commands/ack-offline-report")
     public StateResponse ackOfflineReport() {
         return gameService.ackOfflineReport();
@@ -110,5 +115,8 @@ public class GameController {
     }
 
     public record ClaimMilestoneRequest(String milestoneId) {
+    }
+
+    public record ClaimQuestRequest(String questId) {
     }
 }

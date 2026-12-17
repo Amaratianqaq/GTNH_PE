@@ -8,6 +8,7 @@ import com.gearbound.core.content.CraftingStationDef;
 import com.gearbound.core.content.GatherActionDef;
 import com.gearbound.core.content.MilestoneDef;
 import com.gearbound.core.content.OreSiteDef;
+import com.gearbound.core.content.QuestDef;
 import com.gearbound.core.content.RecipeDef;
 import com.gearbound.core.content.ResourceDef;
 import com.gearbound.core.content.StructureBlueprintDef;
@@ -37,7 +38,8 @@ public record CatalogResponse(
         List<CraftingStationDef> craftingStations,
         List<CraftingRecipeDef> craftingRecipes,
         List<StructureBlueprintDef> structureBlueprints,
-        List<OreSiteDef> oreSites
+        List<OreSiteDef> oreSites,
+        List<QuestDef> quests
 ) {
 
     public static CatalogResponse from(ContentCatalog catalog, GameProperties properties) {
@@ -58,7 +60,8 @@ public record CatalogResponse(
                 catalog.craftingStations(),
                 catalog.craftingRecipes(),
                 catalog.structureBlueprints(),
-                catalog.oreSites()
+                catalog.oreSites(),
+                catalog.quests()
         );
     }
 }

@@ -231,7 +231,8 @@ class GameServiceTest {
                 Set.of(),
                 "wood_axe",
                 0,
-                Map.of()
+                Map.of(),
+                Set.of()
         );
         fixture.repository.save(new SaveGame(
                 SaveGame.CURRENT_SCHEMA_VERSION, catalog.contentVersion(), START, prepared));

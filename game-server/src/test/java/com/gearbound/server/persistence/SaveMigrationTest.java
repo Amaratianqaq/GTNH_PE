@@ -69,7 +69,7 @@ class SaveMigrationTest {
         repository.save(loaded);
         SaveGame roundTrip = repository.load().orElseThrow();
         assertEquals(loaded, roundTrip);
-        assertEquals(2, roundTrip.schemaVersion());
+        assertEquals(SaveGame.CURRENT_SCHEMA_VERSION, roundTrip.schemaVersion());
     }
 
     @Test
@@ -85,7 +85,7 @@ class SaveMigrationTest {
     }
 
     @Test
-    void v2SaveWithToolDurabilityRoundTripsWithoutLosingFields() throws IOException {
+    void currentSaveWithToolDurabilityAndClaimedQuestRoundTripsWithoutLosingFields() throws IOException {
         Path savePath = tempDir.resolve("tools-save.json");
         GameState state = new GameState(
                 "frontier",
@@ -97,9 +97,10 @@ class SaveMigrationTest {
                 Set.of(),
                 null,
                 0,
-                Map.of("flint_axe", 1L)
+                Map.of("flint_axe", 1L),
+                Set.of("q_first_wood")
         );
-        SaveGame save = new SaveGame(2, "steam-age/1", 1_700_000_000_000L, state);
+        SaveGame save = new SaveGame(SaveGame.CURRENT_SCHEMA_VERSION, "steam-age/1", 1_700_000_000_000L, state);
         GameProperties properties = new GameProperties(savePath.toString(), 1_000, 28_800, 30, 15_000);
         JsonFileSaveRepository repository = new JsonFileSaveRepository(objectMapper, properties);
 
@@ -108,7 +109,48 @@ class SaveMigrationTest {
 
         assertEquals(save, loaded);
         assertEquals(1L, loaded.state().toolDurability().get("flint_axe"));
+        assertEquals(Set.of("q_first_wood"), loaded.state().claimedQuests());
         assertEquals(500, loaded.state().actionProgressMillis());
+    }
+
+    @Test
+    void v2SaveIsMigratedToCurrentSchemaWithEmptyClaimedQuests() throws IOException {
+        Path savePath = tempDir.resolve("legacy-v2.json");
+        LegacySaveV2.SaveGame legacy = new LegacySaveV2.SaveGame(
+                2,
+                "steam-age/1",
+                1_700_000_000_000L,
+                new LegacySaveV2.State(
+                        "frontier",
+                        "gather_wood",
+                        500,
+                        Map.of("wood", 3L),
+                        Map.of("wood", 5L),
+                        List.of(),
+                        Set.of(),
+                        null,
+                        0,
+                        Map.of("flint_axe", 1L)
+                )
+        );
+        objectMapper.writeValue(savePath.toFile(), legacy);
+        GameProperties properties = new GameProperties(savePath.toString(), 1_000, 28_800, 30, 15_000);
+        JsonFileSaveRepository repository = new JsonFileSaveRepository(objectMapper, properties);
+
+        SaveGame loaded = repository.load().orElseThrow();
+
+        assertEquals(SaveGame.CURRENT_SCHEMA_VERSION, loaded.schemaVersion());
+        assertEquals("frontier", loaded.state().ageId());
+        assertEquals("gather_wood", loaded.state().activeActionId());
+        assertEquals(500, loaded.state().actionProgressMillis());
+        assertEquals(3L, loaded.state().resources().get("wood"));
+        assertEquals(1L, loaded.state().toolDurability().get("flint_axe"));
+        assertTrue(loaded.state().claimedQuests().isEmpty());
+        assertDoesNotThrow(() -> SaveStateValidator.validate(loaded.state(), ContentCatalog.steamAge()));
+
+        repository.save(loaded);
+        assertEquals(loaded, repository.load().orElseThrow());
+        assertEquals(SaveGame.CURRENT_SCHEMA_VERSION, repository.load().orElseThrow().schemaVersion());
     }
 
     @Test

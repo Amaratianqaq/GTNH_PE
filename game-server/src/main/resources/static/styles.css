@@ -2040,6 +2040,124 @@ a {
     font-weight: 600;
 }
 
+.quest-section {
+    margin-top: 24px;
+}
+
+.quest-next-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    margin: 16px 0 4px;
+    padding: 16px 18px;
+    border: 1px solid rgba(226, 180, 85, 0.28);
+    border-radius: 16px;
+    background: linear-gradient(155deg, rgba(40, 46, 37, 0.82), rgba(15, 27, 33, 0.96));
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.1), inset 0 1px rgba(255, 255, 255, 0.03);
+}
+
+.quest-next-banner.is-complete {
+    border-color: var(--line-soft);
+    background: linear-gradient(155deg, rgba(22, 36, 45, 0.9), rgba(14, 24, 31, 0.95));
+}
+
+.quest-next-copy {
+    flex: 1;
+    min-width: 0;
+}
+
+.quest-next-copy h3 {
+    margin: 3px 0 5px;
+    font-family: var(--font-display);
+    font-size: 20px;
+    letter-spacing: 0.03em;
+    line-height: 1.3;
+}
+
+.quest-next-copy p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 1.7;
+}
+
+.quest-next-banner .link-btn {
+    flex: 0 0 auto;
+    margin-top: 2px;
+}
+
+.quest-card .title-line {
+    flex-wrap: wrap;
+}
+
+.quest-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 14px;
+}
+
+.quest-rewards {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.quest-rewards .eyebrow {
+    margin: 0;
+    white-space: nowrap;
+}
+
+.quest-rewards .io-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.next-quest-card.is-ready {
+    border-color: rgba(226, 180, 85, 0.35);
+    background: linear-gradient(155deg, rgba(38, 48, 44, 0.92), rgba(17, 28, 34, 0.97));
+}
+
+.next-quest-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.next-quest-copy {
+    min-width: 0;
+}
+
+.next-quest-copy h3 {
+    margin: 0 0 5px;
+    font-family: var(--font-display);
+    font-size: 16px;
+    letter-spacing: 0.02em;
+    line-height: 1.35;
+}
+
+.next-quest-copy p,
+.next-quest-empty {
+    margin: 0;
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.65;
+}
+
+.next-quest-empty {
+    margin-bottom: 4px;
+}
+
+.next-quest-claim {
+    width: 100%;
+    margin-bottom: 6px;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Right rail                                                                 */
 /* -------------------------------------------------------------------------- */

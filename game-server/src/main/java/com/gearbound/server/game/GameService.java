@@ -142,6 +142,10 @@ public class GameService {
         return applyCommand(current -> engine.claimMilestone(current, milestoneId));
     }
 
+    public synchronized StateResponse claimQuest(String questId) {
+        return applyCommand(current -> engine.claimQuest(current, questId));
+    }
+
     public synchronized StateResponse ackOfflineReport() {
         requireInitialized();
         long now = clock.millis();

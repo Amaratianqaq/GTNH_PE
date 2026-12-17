@@ -51,7 +51,7 @@ class GameApiTest {
         assertEquals(HttpStatus.OK, catalogResponse.getStatusCode());
         JsonNode catalog = objectMapper.readTree(catalogResponse.getBody());
         assertEquals("steam-age/1", catalog.path("contentVersion").asText());
-        assertEquals(2, catalog.path("saveSchemaVersion").asInt());
+        assertEquals(3, catalog.path("saveSchemaVersion").asInt());
         assertEquals(3, catalog.path("ages").size());
         assertEquals("steam", catalog.path("ages").get(2).path("id").asText());
         assertEquals("buildingCount", catalog.path("milestones").get(0)
@@ -70,6 +70,9 @@ class GameApiTest {
         assertEquals(6, catalog.path("oreSites").size());
         assertTrue(catalog.path("oreSites").findValuesAsText("id").contains("copper_outcrop"));
         assertTrue(catalog.path("oreSites").findValuesAsText("id").contains("tin_vein"));
+        assertEquals(11, catalog.path("quests").size());
+        assertEquals("q_first_wood", catalog.path("quests").get(0).path("id").asText());
+        assertTrue(catalog.path("quests").findValuesAsText("id").contains("q_optional_iron_gear"));
 
         JsonNode initial = readState(rest.getForEntity("/api/state", String.class));
         assertEquals("frontier", initial.path("ageId").asText());
@@ -78,6 +81,7 @@ class GameApiTest {
         assertEquals(0, initial.path("craftingProgressMillis").asLong());
         assertEquals(0, initial.path("toolDurability").size());
         assertEquals(0, initial.path("machines").size());
+        assertEquals(0, initial.path("claimedQuests").size());
 
         ResponseEntity<String> selected = rest.postForEntity("/api/commands/select-action",
                 Map.of("actionId", "gather_wood"), String.class);
@@ -110,6 +114,15 @@ class GameApiTest {
                 Map.of("actionId", "gather_iron"), String.class);
         assertEquals(HttpStatus.CONFLICT, locked.getStatusCode());
         assertEquals("LOCKED", objectMapper.readTree(locked.getBody()).path("code").asText());
+
+        ResponseEntity<String> questNotReady = rest.postForEntity("/api/commands/claim-quest",
+                Map.of("questId", "q_first_wood"), String.class);
+        assertEquals(HttpStatus.CONFLICT, questNotReady.getStatusCode());
+        assertEquals("NOT_READY", objectMapper.readTree(questNotReady.getBody()).path("code").asText());
+        ResponseEntity<String> unknownQuest = rest.postForEntity("/api/commands/claim-quest",
+                Map.of("questId", "not_a_quest"), String.class);
+        assertEquals(HttpStatus.NOT_FOUND, unknownQuest.getStatusCode());
+        assertEquals("NOT_FOUND", objectMapper.readTree(unknownQuest.getBody()).path("code").asText());
 
         ResponseEntity<String> missing = rest.postForEntity("/api/commands/select-action",
                 Map.of(), String.class);

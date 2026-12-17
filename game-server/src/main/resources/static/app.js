@@ -2,11 +2,12 @@ const appRoot = document.getElementById('app');
 const modalRoot = document.getElementById('modal-root');
 const toastEl = document.getElementById('toast');
 
-const TABS = ['actions', 'crafting', 'workshop', 'ages'];
+const TABS = ['actions', 'crafting', 'workshop', 'quests', 'ages'];
 const NAV_ITEMS = [
     { tab: 'actions', icon: '🪓', label: '采集行动', note: '手工获取原料' },
     { tab: 'crafting', icon: '🧰', label: '手工制作', note: '制作站与工具' },
     { tab: 'workshop', icon: '🏭', label: '工坊产线', note: '建造与配方' },
+    { tab: 'quests', icon: '📜', label: '任务书', note: '下一步与奖励' },
     { tab: 'ages', icon: '🚩', label: '时代里程碑', note: '推进工业篇章' },
 ];
 const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -205,6 +206,7 @@ function makeMaps(catalog) {
         toolsByFamily,
         craftingStationsByBuilding,
         structureBlueprints: byId(catalog.structureBlueprints),
+        quests: byId(catalog.quests),
     };
 }
 
@@ -551,6 +553,33 @@ function requirementRowHtml(requirement, compact = false) {
         </div>
         <div class="mini-meter" aria-hidden="true"><span style="width:${data.pct.toFixed(1)}%"></span></div>
     </div>`;
+}
+
+function questClaimed(quest) {
+    return (app.state.claimedQuests || []).includes(quest.id);
+}
+
+function questComplete(quest) {
+    return (quest.requirements || []).every((requirement) => requirementDetails(requirement).ok);
+}
+
+function visibleQuests() {
+    return (app.catalog.quests || []).filter((quest) => isUnlocked(quest.requiredAge));
+}
+
+function sortedQuests(quests) {
+    return [...quests].sort((left, right) => left.order - right.order || left.id.localeCompare(right.id));
+}
+
+function nextMainQuest() {
+    return sortedQuests(visibleQuests().filter((quest) => quest.main && !questClaimed(quest)))[0] ?? null;
+}
+
+function rewardText(rewards) {
+    return Object.entries(rewards || {}).map(([resourceId, amount]) => {
+        const resource = app.maps.resources.get(resourceId);
+        return `${resource?.name || resourceId} ×${amount}`;
+    }).join('、');
 }
 
 // ---------------------------------------------------------------------------
@@ -1190,6 +1219,74 @@ function milestoneCardHtml(milestone) {
     </article>`;
 }
 
+function questBookView() {
+    const quests = visibleQuests();
+    const mains = sortedQuests(quests.filter((quest) => quest.main));
+    const optionals = sortedQuests(quests.filter((quest) => !quest.main));
+    const claimedCount = quests.filter(questClaimed).length;
+    const readyCount = quests.filter((quest) => !questClaimed(quest) && questComplete(quest)).length;
+    const next = nextMainQuest();
+    const nextBanner = next
+        ? `<div class="quest-next-banner" id="quest-next-banner">
+            <div class="emoji-tile" aria-hidden="true">${next.icon}</div>
+            <div class="quest-next-copy">
+                <span class="eyebrow">${questComplete(next) ? '主线下一步 · 奖励可领取' : '主线下一步'}</span>
+                <h3>${esc(next.name)}</h3>
+                <p>${esc(next.description)}</p>
+            </div>
+            <button class="link-btn" type="button" data-quest-jump="${esc(next.id)}">查看此任务 ↓</button>
+        </div>`
+        : `<div class="quest-next-banner is-complete" id="quest-next-banner">
+            <div class="quest-next-copy"><span class="eyebrow">主线已全部领取</span>
+            <h3>当前篇章的主线任务已清空</h3><p>可以领取下一项时代里程碑，或继续完成可选的支线任务。</p></div>
+        </div>`;
+    return viewHead('任务书', '下一步做什么', '主线任务按顺序提示，可选任务可以并行推进。完成条件后手动领取一次性奖励；已领取的任务不会再次发放奖励。',
+        '已领取', `${claimedCount} / ${quests.length}`)
+        + `<div class="hint-strip">
+            <span class="hint-mark">任务</span>
+            <p>主线下一步会自动显示在右侧栏。当前有 ${readyCount} 项可领取、${quests.length - claimedCount - readyCount} 项仍在进行；任务奖励与时代里程碑互不替代。</p>
+        </div>`
+        + nextBanner
+        + `<section class="quest-section">
+            <div class="section-bar"><h3>主线任务</h3><span>按顺序推进 · ${mains.length} 项</span></div>
+            <div class="milestone-list quest-list">${mains.map(questCardHtml).join('')}</div>
+        </section>
+        <section class="quest-section">
+            <div class="section-bar"><h3>可选任务</h3><span>不阻断主线 · 一次性小奖励</span></div>
+            <div class="milestone-list quest-list">${optionals.map(questCardHtml).join('')}</div>
+        </section>`;
+}
+
+function questCardHtml(quest) {
+    const claimed = questClaimed(quest);
+    const complete = questComplete(quest);
+    const status = claimed ? 'claimed' : complete ? 'ready' : 'active';
+    const statusLabel = claimed ? '已领取' : complete ? '条件达成' : '进行中';
+    const actionHtml = claimed
+        ? '<span class="claimed-mark"><span aria-hidden="true">✓</span> 已领取</span>'
+        : complete
+            ? `<button class="btn btn-primary btn-small" type="button" data-action="claim-quest" data-id="${esc(quest.id)}">领取奖励</button>`
+            : '<button class="btn btn-small" type="button" disabled>进行中</button>';
+    return `<article class="milestone-card quest-card is-${status}" data-quest-id="${esc(quest.id)}">
+        <div class="milestone-head">
+            <div class="emoji-tile" aria-hidden="true">${quest.icon}</div>
+            <div class="milestone-copy">
+                <div class="title-line">
+                    <h3>${esc(quest.name)}</h3>
+                    <span class="tag tag-${status}">${statusLabel}</span>
+                    <span class="tag">${quest.main ? '主线' : '可选'}</span>
+                </div>
+                <p>${esc(quest.description)}</p>
+            </div>
+        </div>
+        <div class="requirements">${(quest.requirements || []).map((requirement) => requirementRowHtml(requirement)).join('')}</div>
+        <div class="quest-foot">
+            <div class="quest-rewards"><span class="eyebrow">一次性奖励</span><div class="io-group">${amountChips(quest.rewards)}</div></div>
+            ${actionHtml}
+        </div>
+    </article>`;
+}
+
 // ---------------------------------------------------------------------------
 // 右侧栏：当前焦点、材料库、下一目标
 // ---------------------------------------------------------------------------
@@ -1246,7 +1343,7 @@ function renderRail(force = true) {
 }
 
 function railHtml() {
-    return focusCardHtml() + bankCardHtml() + goalCardHtml();
+    return focusCardHtml() + nextQuestCardHtml() + bankCardHtml() + goalCardHtml();
 }
 
 function focusCardHtml() {
@@ -1289,6 +1386,35 @@ function focusCardHtml() {
             <span>设备</span>
             <strong>${summary}</strong>
         </div>
+    </section>`;
+}
+
+function nextQuestCardHtml() {
+    const quest = nextMainQuest();
+    if (!quest) {
+        return `<section class="rail-card next-quest-card is-complete" id="rail-next-quest">
+            <div class="rail-head"><span class="eyebrow">下一步 · 任务书</span></div>
+            <p class="next-quest-empty">当前时代的主线任务已全部领取，可继续做可选任务或推进时代里程碑。</p>
+            <button class="link-btn goal-link" type="button" data-tab="quests">查看任务书 →</button>
+        </section>`;
+    }
+    const complete = questComplete(quest);
+    const requirements = (quest.requirements || []).map((requirement) => requirementRowHtml(requirement, true)).join('');
+    return `<section class="rail-card next-quest-card ${complete ? 'is-ready' : ''}" id="rail-next-quest">
+        <div class="rail-head">
+            <span class="eyebrow">下一步 · 主线任务</span>
+            <span class="tag ${complete ? 'tag-ready' : ''}">${complete ? '奖励可领取' : `主线 ${String(quest.order).padStart(2, '0')}`}</span>
+        </div>
+        <div class="next-quest-main">
+            <div class="emoji-tile" aria-hidden="true">${quest.icon}</div>
+            <div class="next-quest-copy">
+                <h3>${esc(quest.name)}</h3>
+                <p>${esc(quest.description)}</p>
+            </div>
+        </div>
+        <div class="goal-reqs">${requirements}</div>
+        ${complete ? `<button class="btn btn-primary btn-small next-quest-claim" type="button" data-action="claim-quest" data-id="${esc(quest.id)}">领取奖励</button>` : ''}
+        <button class="link-btn goal-link" type="button" data-tab="quests">查看任务书 →</button>
     </section>`;
 }
 
@@ -1363,6 +1489,8 @@ function renderMain() {
         main.innerHTML = workshopView();
     } else if (app.tab === 'crafting' && hasCraftingContent()) {
         main.innerHTML = craftingView();
+    } else if (app.tab === 'quests') {
+        main.innerHTML = questBookView();
     } else if (app.tab === 'ages') {
         main.innerHTML = agesView();
     } else {
@@ -1541,7 +1669,8 @@ function helpModalHtml() {
                 <article><span class="help-number">01</span><h3>采集、打制与工具</h3><p>伐木、挖取沙砾、取沙、挖黏土、采石、拾矿会自动循环；同一时间只进行一项。在「手工制作」把三捧沙砾打成一块燧石，原木劈成木板、木棍；工具在采集/制作周期开始时扣耐久，损坏后可以修理。研钵把沙砾出燧石提升到 2:1；熔炉用木材作燃料，炼铜锡、烧砖与焦炉砖。焦炉砖可搭焦炉，干馏木炭并收集杂酚油、炼焦煤；杂酚油加木棍与纤维可扎火把。铜锭、燧石、木板与木棍还能做矿物探测器，缩短铜锡小矿/矿脉的采集周期。</p></article>
                 <article><span class="help-number">02</span><h3>建工作台与设备，选择配方</h3><p>在工坊建工作台，解锁木制/燧石工具与更快的劈板配方；设备从共享材料库扣输入，完成周期后入库输出，原料不足就待机，可暂停、继续或多台并行。冶炼炉以熔岩为燃料：矿石一份熔成一份熔融金属（不翻倍），3 熔融铜 + 1 熔融锡合金成 4 熔融青铜，再倒入模具浇铸；黏土锭模一次性消耗，石质锭模需持有但不消耗。进入青铜时代后，可在工作台用铁锭制作铁锤/铁锉/铁锯/铁螺丝刀/铁扳手/铁剪；它们分别作为锤锻铁板、锉制铁棒、锯制铁齿轮、攻制铁螺丝、组装铁框架、剪制铁丝的工具条件，每次使用消耗 1 点耐久。</p></article>
                 <article><span class="help-number">03</span><h3>领取里程碑，进入下一时代</h3><p>时代里程碑列出明确的时代推进条件。达成后手动领取，立即解锁新行动、设备和配方。荒野手作的收束条件是建起冶炼炉并累计铸出 4 块青铜锭；旧线的炭窑/粗炼炉/青铜工坊不再计入。当前内容包从荒野手作推进到青铜、蒸汽时代，再到蒸汽核心。</p></article>
-                <article><span class="help-number">04</span><h3>关掉页面也会继续</h3><p>进度按本地服务的最后一次同步向前结算，离线效率 100%，最多计入 ${esc(cap)}。超过上限的时长会跳过，并在回来时明确告诉你。</p></article>
+                <article><span class="help-number">04</span><h3>任务书与下一步</h3><p>「任务书」把主线任务按顺序列出，右侧栏也会始终显示下一步主线及其条件；可选任务可以和主线同时推进。条件达成后手动领取一次性奖励；已领取的任务不会再次发放奖励。任务奖励只增加材料，不会替代时代里程碑。</p></article>
+                <article><span class="help-number">05</span><h3>关掉页面也会继续</h3><p>进度按本地服务的最后一次同步向前结算，离线效率 100%，最多计入 ${esc(cap)}。超过上限的时长会跳过，并在回来时明确告诉你。</p></article>
             </div>
             <p class="modal-footnote">快捷操作：按左侧导航的数字键切换页面；每次成功操作后自动存档。原始设计借鉴放置类型与长流程工业游戏的节奏，不使用它们的素材或文本。</p>
             <div class="modal-actions"><button class="btn btn-primary" type="button" data-action="close-modal" data-autofocus>知道了</button></div>
@@ -1646,6 +1775,13 @@ async function handleClick(event) {
         setTab(tabEl.dataset.tab);
         return;
     }
+    const questJump = event.target.closest('[data-quest-jump]');
+    if (questJump && appRoot.contains(questJump)) {
+        event.preventDefault();
+        document.querySelector(`[data-quest-id="${questJump.dataset.questJump}"]`)
+            ?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+        return;
+    }
     const el = event.target.closest('[data-action]');
     if (!el) {
         if (event.target.matches?.('[data-modal-backdrop]')) {
@@ -1713,7 +1849,26 @@ async function handleClick(event) {
             await sendCommand('/api/commands/set-enabled', { machineId: machine.id, enabled: !machine.enabled });
         }
     } else if (action === 'claim-milestone') {
-        await sendCommand('/api/commands/claim-milestone', { milestoneId: el.dataset.id });
+        const oldAgeId = app.state.ageId;
+        const beforeVisible = new Set(visibleQuests().map((quest) => quest.id));
+        const nextState = await sendCommand('/api/commands/claim-milestone', { milestoneId: el.dataset.id });
+        if (nextState && app.state.ageId !== oldAgeId) {
+            const newQuests = visibleQuests().filter((quest) => !beforeVisible.has(quest.id));
+            const unlockText = newQuests.length
+                ? `！新解锁任务：${newQuests.map((quest) => `「${quest.name}」`).join('、')}`
+                : '！';
+            showToast(`进入「${currentAge().name}」${unlockText}`, 'info');
+        }
+    } else if (action === 'claim-quest') {
+        const questId = el.dataset.id;
+        const quest = app.maps.quests.get(questId);
+        const beforeClaimed = new Set(app.state.claimedQuests || []);
+        await sendCommand('/api/commands/claim-quest', { questId });
+        if (quest && (app.state.claimedQuests || []).includes(questId) && !beforeClaimed.has(questId)) {
+            const next = nextMainQuest();
+            showToast(`已领取「${quest.name}」奖励：${rewardText(quest.rewards)}${next
+                ? ` · 下一步：${next.name}` : ' · 主线已全部领取'}`, 'info');
+        }
     } else if (action === 'ack-offline') {
         await sendCommand('/api/commands/ack-offline-report', {});
     }

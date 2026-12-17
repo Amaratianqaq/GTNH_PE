@@ -3,6 +3,7 @@ package com.gearbound.server.persistence;
 import com.gearbound.core.model.GameState;
 
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 显式存档迁移。JsonFileSaveRepository 先把旧信封读成 LegacySaveV1，再调用这里生成当前 schema。
@@ -33,7 +34,40 @@ final class SaveMigrations {
                 state.claimedMilestones(),
                 null,
                 0,
-                Map.of()
+                Map.of(),
+                Set.of()
+        );
+        return new SaveGame(
+                SaveGame.CURRENT_SCHEMA_VERSION,
+                legacy.contentVersion(),
+                legacy.savedAtEpochMillis(),
+                migrated
+        );
+    }
+
+    static SaveGame fromV2(LegacySaveV2.SaveGame legacy) {
+        if (legacy == null) {
+            throw new SaveLoadException("v2 存档信封为空");
+        }
+        if (legacy.schemaVersion() != 2) {
+            throw new SaveLoadException("不是 schemaVersion=2 的存档：" + legacy.schemaVersion());
+        }
+        LegacySaveV2.State state = legacy.state();
+        if (state == null) {
+            throw new SaveLoadException("v2 存档缺少 state");
+        }
+        GameState migrated = new GameState(
+                state.ageId(),
+                state.activeActionId(),
+                state.actionProgressMillis(),
+                state.resources(),
+                state.lifetimeProduced(),
+                state.machines(),
+                state.claimedMilestones(),
+                state.activeCraftingId(),
+                state.craftingProgressMillis(),
+                state.toolDurability(),
+                Set.of()
         );
         return new SaveGame(
                 SaveGame.CURRENT_SCHEMA_VERSION,

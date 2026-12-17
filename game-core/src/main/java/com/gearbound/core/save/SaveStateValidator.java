@@ -5,6 +5,7 @@ import com.gearbound.core.content.CraftingRecipeDef;
 import com.gearbound.core.content.CraftingStationDef;
 import com.gearbound.core.content.GatherActionDef;
 import com.gearbound.core.content.MilestoneDef;
+import com.gearbound.core.content.QuestDef;
 import com.gearbound.core.content.RecipeDef;
 import com.gearbound.core.content.ToolDef;
 import com.gearbound.core.model.GameState;
@@ -155,6 +156,17 @@ public final class SaveStateValidator {
                 }
             } else if (!catalog.isUnlocked(milestone.requiredAge(), state.ageId())) {
                 problems.add("已领取的里程碑 " + milestoneId + " 在当前时代尚未解锁");
+            }
+        }
+
+        for (String questId : state.claimedQuests()) {
+            QuestDef quest = catalog.findQuest(questId).orElse(null);
+            if (quest == null) {
+                problems.add("未知任务：" + questId);
+                continue;
+            }
+            if (ageValid && !catalog.isUnlocked(quest.requiredAge(), state.ageId())) {
+                problems.add("已领取的任务 " + questId + " 在当前时代尚未解锁");
             }
         }
 

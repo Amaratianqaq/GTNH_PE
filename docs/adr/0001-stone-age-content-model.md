@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 |---|---|
-| 状态 | 已采纳（S1.1–S1.10 已落地：冶炼炉熔铸/3×3 蓝图、铁制工具组/工具条件零件、青铜收束与旧线标识；S1.11 任务书待做，真实多方块摆放待 W1.8） |
+| 状态 | 已采纳（S1.1–S1.11 已落地：冶炼炉熔铸/3×3 蓝图、铁制工具组/工具条件零件、青铜收束/旧线标识、任务书/奖励与 schema v3；S1.12 平衡模拟待做，真实多方块摆放待 W1.8） |
 | 日期 | 2026-12-17 |
 | 关联任务 | S1.1；直接影响 S1.2、S1.3、S1.6、S1.8、W1.1、W1.3、W1.8 |
 | 关联文档 | [荒野手作设计草案](../design/stone-age.md)、[任务拆分与恢复面板](../plans/wilderness-and-world-map.md) |
@@ -25,7 +25,7 @@
 - **燃料与流体先保持普通资源计数**：S 轨首版不新增 `FluidDef` 或管网类型；燃料作为配方输入，杂酚油/熔岩/熔融金属按整数资源单位记账，`ResourceDef.category` 负责界面分类。真正的管网、容量与槽位留给 W 轨。
 - **蓝图用 2D 网格元数据首版**：`StructureBlueprintDef` 由行 token + legend + 控制器坐标组成，`BuildingDef` 增加可选的 `blueprintId` 引用。S1.1 只校验形状；旋转/共墙/地块选择器语义由 W1.1/W1.8 定稿。
 - **目录与 JSON 立即暴露新列表**：`ContentCatalog` 与 `/api/catalog` 增加四个空列表；现有前端会忽略未知字段，内置内容包在 S1.1 仍不注册任何新条目。
-- **状态与存档不在本任务变化**：schema 仍为 1。S1.2 引入 schema v2 时一次性加入制作槽、保留的 `toolDurability` 字段与 v1→v2 迁移；S1.3 使用同一 v2 字段，不再单独升版；W1.3 的世界状态才升到 v3。
+- **状态与存档演进**：S1.1 为 v1；S1.2 引入 schema v2 加入制作槽/工具耐久与 v1→v2；S1.3–S1.9 不再升版；**S1.11 因持久化 `claimedQuests` 升到 schema v3 并补 v2→v3**；W1.3 的世界状态将在此之后升到 v4（见 §4 迁移表）。
 
 ## 3. 具体模型
 
@@ -122,7 +122,8 @@ controller = (2, 0)，allowRotation = true，allowWallSharing = true
 | S1.1（已完成） | 1 | 无；只加静态定义 | 无 |
 | S1.2（已完成） | 2 | 增加 `activeCraftingId`、`craftingProgressMillis`、`toolDurability`（预留，先为空） | 实现 v1→v2：旧档补默认值（null/0/空 map）；读档支持 v1 与 v2 |
 | S1.3（已完成） | 2 | 启用 `toolDurability` 的采集消耗、损坏等待与修理逻辑，不再加字段 | 用 S1.2 的迁移测试覆盖旧工具默认空档；新增工具 roundtrip 测试 |
-| W1.3 | 3 | 加入 `world` 状态（按 W1.1 划分归属） | 实现 v2→v3 并链式迁移 v1→v2→v3；v1 档不会因缺少世界字段被拒 |
+| S1.11（已完成） | 3 | 增加 `claimedQuests` 任务领取状态 | 实现 v2→v3（补空集）并保留 v1→v2→v3 链式迁移；当前读 v1/v2/v3，写回 v3 |
+| W1.3（待做） | 4 | 加入 `world` 状态（按 W1.1 划分归属） | 实现 v3→v4 并链式迁移 v1→v2→v3→v4；旧档不会因缺少世界字段被拒 |
 
 `toolDurability` 首版是 `Map<String, Long>`：键为 `ToolDef.id`，值为剩余耐久（0 表示已拥有但损坏；无键表示未拥有）。本版不保存同名工具的多个实例；`maxDurability` 从当前目录读取，调高上限不需要迁移；若下调上限，旧档可能越界，S1.3 必须提供夹取迁移或明确的校验/拒绝策略。
 
@@ -227,3 +228,12 @@ controller = (2, 0)，allowRotation = true，allowWallSharing = true
 - **旧线标记**：`BuildingDef` 追加可选第 9 分量 `boolean legacy`（旧 7/8 参数构造器默认 false，所有现有调用保持兼容）；`kiln`、`smelter`、`workshop` 为 true，描述开头加“旧线”，`workshop` 不再自称进入青铜的必要条件；其余建筑为 false。`/api/catalog` 自动多出 `legacy` 布尔字段（非存档字段）。工坊页对 legacy 建筑显示虚线「旧线」标签和说明条“为旧存档保留的简化产线，不再计入青铜收束；新主线请走熔炉、焦炉、勘探、铁制工具与冶炼炉”。旧线配方与 ID 全部保留，旧线青铜工坊仍负责后期青铜板/齿轮/管道的旧生产路线。
 - **引导**：新档第三步改为「走向青铜收束」：用工具采集、砌熔炉与研钵、烧砖搭焦炉、备好熔岩/铜锡/铁工具，在冶炼炉中合金并浇铸 4 块青铜锭，再领取「铸出第一炉青铜」；行动页提示与玩法说明同步，右栏/时代页从目录静态渲染新名称与两条条件。
 - **验证**：新增 `BronzeClosureTest`（3 项：里程碑精确要求与旧线不满足；新冶炼炉路线的铜 3+锡 1→熔融青铜 4→青铜锭 4 并 claim 进入 bronze；三种旧线建筑 legacy=true 且旧配方仍存在）；`SaveMigrationTest` 新增 v1 旧线存档（`bronze` 时代、炭窑/粗炼炉/青铜工坊实例、已领取 `bronze_age`、资源/累计）经 `LegacySaveV1→v2` 加载且通过当前 `SaveStateValidator` 并 roundtrip，旧 ID 不导致坏档；`GameEngineTest` 的旧里程碑夹具补建冶炼炉。完整测试共 **71** 项全部通过。无头 Chrome 真实新档验证第三步引导、帮助中的 4 块青铜锭/旧线说明、工坊页 3 个「旧线」标签与说明条、旧线名为炭窑/粗炼炉/青铜工坊、冶炼炉不带旧线标签、时代页只显示「冶炼炉×1 + 累计青铜锭×4」；fixture（冶炼炉 + 累计青铜锭 4 + frontier）显示“条件达成”及领取按钮，点击后状态变为 `bronze` 且里程碑已领取；1440/1024 无横向溢出。
+
+### S1.11（已完成）
+
+- **任务模型**：新增 `QuestDef(id, name, icon, description, requiredAge, main, order, requirements, rewards)`，条件复用 `Requirement`（`HaveResource`/`LifetimeProduced`/`BuildingCount`），奖励为资源→整数的 `Map`。`ContentCatalog` 增加 `quests` 与 `findQuest`，builder `.quest(...)`；目录校验任务文本/时代/order、至少一项条件、条件资源/设备/可生产时代，以及奖励资源与数量；校验顺序放在制作配方 earliestProductionOrder 计算之后，因此手工产物（火把、铁齿轮）也能作为任务条件。
+- **内置任务书**：11 个任务：6 条主线（`q_first_wood` 伐木3 → `q_workbench` 工作台1 → `q_first_furnace` 熔炉1 → `q_coke_oven` 焦炉1 → `q_smeltery` 冶炼炉1 → `q_bronze` 累计青铜锭4），奖励依次木板2/木棍2/原木4/煤2/熔岩2/青铜板1；5 个可选（研钵1奖励沙砾4、累计沙砾20奖励燧石2、累计火把2奖励杂酚油1、累计青铜斧头1奖励青铜锭1、青铜时代累计铁齿轮1奖励铁板1）。`iron_gear` 可选任务只在青铜时代可见。一个任务仅靠内容数据即可追加，无需修改引擎。
+- **引擎与状态**：`GameState` 追加 `Set<String> claimedQuests`（不可变副本）。`GameEngine.isQuestAvailable/isQuestComplete/nextMainQuest/claimQuest`；主线下一步按 order 返回当前时代可见且未领取的第一条。`claimQuest` 对未知任务报 NOT_FOUND、已领取报 ALREADY_CLAIMED、未解锁报 LOCKED、缺条件报 NOT_READY（消息带当前/目标）；领取在 `claimedQuests` 写入 ID，并一次性把奖励加入库存与累计产出（饱和上限），不改变时代。`SaveStateValidator` 检查未知任务与在当前时代未解锁的已领取任务。
+- **存档 schema v3**：`SaveGame.CURRENT_SCHEMA_VERSION=3`；新增 `LegacySaveV2` 与 `SaveMigrations.fromV2`（v2 旧信封→补空 `claimedQuests`）；`fromV1` 同步补空集，`JsonFileSaveRepository` 支持 1/2/3 并都写回 v3。`StateResponse` 增加 `claimedQuests`，`CatalogResponse` 增加 `quests`，新增 `POST /api/commands/claim-quest {"questId":"..."}` 与 `GameService.claimQuest`。此前的 schema v2 存档不因新字段被拒。
+- **界面**：新增第五个导航页「任务书」；顶部 `#quest-next-banner` 显示下一步主线，主线/可选分区、任务卡显示状态（进行中/条件达成/已领取）、复用条件进度条、一次性奖励 chips、领取按钮。右侧栏新增 `#rail-next-quest`：“下一步 · 主线任务”卡显示当前主线、条件进度；可领取时直接显示按钮。所有任务从 `/api/catalog` 的 `quests` 按数据渲染，无任务 ID 硬编码逻辑。领取成功 toast 显示“已领取「…」奖励：… · 下一步：…”，重复领取被服务端拒绝；领取时代里程碑导致时代变化时 toast 显示“进入「…」！新解锁任务：…”。帮助新增「任务书与下一步」。
+- **验证**：新增 `QuestBookTest`（4 项：11 任务 6 主线 +5 可选且奖励有效、下一步、至少两条并行任务且领取后推进下一步；可选任务奖励只发一次与未达成/锁定拦截；纯数据追加任务可用；坏任务未知时代/负 order/未知条件资源/未知奖励资源/空条件被汇总拒绝）。`ContentCatalogTest` 断言 11 任务；`GameApiTest` 断言 catalog 的 quests、state 的 claimedQuests 以及 `claim-quest` 的 NOT_READY/NOT_FOUND；`SaveMigrationTest` 更新当前 v3 roundtrip（含 claimedQuests）并新增 v2→v3 迁移测试；全量 **76** 项测试通过。无头 Chrome 真实新档验证 5 个导航项、任务书 10 张可见任务卡（6 主线+4 可选、均进行中）、第一步任务条件与奖励、右侧下一步卡片、帮助「任务书与下一步」；fixture 领取 `q_first_wood` 后卡片变已领取、奖励木板2进库存/累计、toast 下一步为「搭起工作台」、主线下步与右侧卡同步推进；青铜里程碑 fixture 领取后出现“新解锁任务：可选：锯一只铁齿轮”，进入任务书可见 11 张卡、5 个可选；1440/1024 无横向溢出。

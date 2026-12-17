@@ -6,6 +6,7 @@ import com.gearbound.core.content.CraftingRecipeDef;
 import com.gearbound.core.content.CraftingStationDef;
 import com.gearbound.core.content.GatherActionDef;
 import com.gearbound.core.content.MilestoneDef;
+import com.gearbound.core.content.QuestDef;
 import com.gearbound.core.content.RecipeDef;
 import com.gearbound.core.content.Requirement;
 import com.gearbound.core.content.ToolDef;
@@ -14,11 +15,13 @@ import com.gearbound.core.model.GameState;
 import com.gearbound.core.model.MachineState;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -62,7 +65,7 @@ public final class GameEngine {
         }
         return new GameState(state.ageId(), actionId, 0, state.resources(), state.lifetimeProduced(),
                 state.machines(), state.claimedMilestones(), state.activeCraftingId(),
-                state.craftingProgressMillis(), state.toolDurability());
+                state.craftingProgressMillis(), state.toolDurability(), state.claimedQuests());
     }
 
     /**
@@ -113,7 +116,7 @@ public final class GameEngine {
         tools.put(toolId, (long) tool.maxDurability());
         return new GameState(state.ageId(), state.activeActionId(), state.actionProgressMillis(),
                 resources, state.lifetimeProduced(), state.machines(), state.claimedMilestones(),
-                state.activeCraftingId(), state.craftingProgressMillis(), tools);
+                state.activeCraftingId(), state.craftingProgressMillis(), tools, state.claimedQuests());
     }
 
     public GameState build(GameState state, String buildingId) {
@@ -136,7 +139,8 @@ public final class GameEngine {
         machines.add(new MachineState(nextInstanceId(state, buildingId), buildingId, recipeId, true, false, 0));
         return new GameState(state.ageId(), state.activeActionId(), state.actionProgressMillis(),
                 resources, state.lifetimeProduced(), machines, state.claimedMilestones(),
-                state.activeCraftingId(), state.craftingProgressMillis(), state.toolDurability());
+                state.activeCraftingId(), state.craftingProgressMillis(), state.toolDurability(),
+                state.claimedQuests());
     }
 
     public GameState setMachineRecipe(GameState state, String machineId, String recipeId) {
@@ -192,7 +196,58 @@ public final class GameEngine {
         }
         return new GameState(nextAge, state.activeActionId(), state.actionProgressMillis(),
                 state.resources(), state.lifetimeProduced(), state.machines(), claimed,
-                state.activeCraftingId(), state.craftingProgressMillis(), state.toolDurability());
+                state.activeCraftingId(), state.craftingProgressMillis(), state.toolDurability(),
+                state.claimedQuests());
+    }
+
+    public boolean isQuestAvailable(GameState state, QuestDef quest) {
+        return catalog.isUnlocked(quest.requiredAge(), state.ageId());
+    }
+
+    public boolean isQuestComplete(GameState state, QuestDef quest) {
+        return quest.requirements().stream().allMatch(requirement -> requirementMet(state, requirement));
+    }
+
+    /**
+     * 右侧栏“下一步”使用：按 order 返回当前时代可见、尚未领取的第一条主线任务。
+     */
+    public Optional<QuestDef> nextMainQuest(GameState state) {
+        return catalog.quests().stream()
+                .filter(QuestDef::main)
+                .filter(quest -> isQuestAvailable(state, quest))
+                .filter(quest -> !state.claimedQuests().contains(quest.id()))
+                .sorted(Comparator.comparingInt(QuestDef::order).thenComparing(QuestDef::id))
+                .findFirst();
+    }
+
+    public GameState claimQuest(GameState state, String questId) {
+        QuestDef quest = catalog.findQuest(questId)
+                .orElseThrow(() -> new GameCommandException(GameCommandException.Code.NOT_FOUND,
+                        "任务不存在：" + questId));
+        if (state.claimedQuests().contains(questId)) {
+            throw new GameCommandException(GameCommandException.Code.ALREADY_CLAIMED,
+                    "任务「" + quest.name() + "」已经领取");
+        }
+        requireUnlocked(quest.requiredAge(), state.ageId(), "任务「" + quest.name() + "」");
+        List<String> unmet = unmetRequirements(state, quest);
+        if (!unmet.isEmpty()) {
+            throw new GameCommandException(GameCommandException.Code.NOT_READY,
+                    "任务「" + quest.name() + "」尚未完成：" + String.join("、", unmet));
+        }
+
+        Set<String> claimed = new LinkedHashSet<>(state.claimedQuests());
+        claimed.add(questId);
+        Map<String, Long> resources = new LinkedHashMap<>(state.resources());
+        Map<String, Long> lifetime = new LinkedHashMap<>(state.lifetimeProduced());
+        if (quest.rewards() != null) {
+            quest.rewards().forEach((resourceId, amount) -> {
+                addCapped(resources, resourceId, amount.longValue());
+                addCapped(lifetime, resourceId, amount.longValue());
+            });
+        }
+        return new GameState(state.ageId(), state.activeActionId(), state.actionProgressMillis(),
+                resources, lifetime, state.machines(), state.claimedMilestones(),
+                state.activeCraftingId(), state.craftingProgressMillis(), state.toolDurability(), claimed);
     }
 
     /**
@@ -316,7 +371,7 @@ public final class GameEngine {
         List<MachineState> machineStates = machines.stream().map(MachineWork::toState).toList();
         GameState nextState = new GameState(state.ageId(), state.activeActionId(), actionProgress,
                 stock, lifetime, machineStates, state.claimedMilestones(),
-                state.activeCraftingId(), craftingProgress, tools);
+                state.activeCraftingId(), craftingProgress, tools, state.claimedQuests());
         return new AdvanceOutcome(nextState, gained);
     }
 
@@ -365,6 +420,16 @@ public final class GameEngine {
     private List<String> unmetRequirements(GameState state, MilestoneDef milestone) {
         List<String> unmet = new ArrayList<>();
         for (Requirement requirement : milestone.requirements()) {
+            if (!requirementMet(state, requirement)) {
+                unmet.add(describeRequirement(state, requirement));
+            }
+        }
+        return unmet;
+    }
+
+    private List<String> unmetRequirements(GameState state, QuestDef quest) {
+        List<String> unmet = new ArrayList<>();
+        for (Requirement requirement : quest.requirements()) {
             if (!requirementMet(state, requirement)) {
                 unmet.add(describeRequirement(state, requirement));
             }
@@ -637,13 +702,14 @@ public final class GameEngine {
     private static GameState withMachines(GameState state, List<MachineState> machines) {
         return new GameState(state.ageId(), state.activeActionId(), state.actionProgressMillis(),
                 state.resources(), state.lifetimeProduced(), machines, state.claimedMilestones(),
-                state.activeCraftingId(), state.craftingProgressMillis(), state.toolDurability());
+                state.activeCraftingId(), state.craftingProgressMillis(), state.toolDurability(),
+                state.claimedQuests());
     }
 
     private static GameState withCrafting(GameState state, String recipeId, long progressMillis) {
         return new GameState(state.ageId(), state.activeActionId(), state.actionProgressMillis(),
                 state.resources(), state.lifetimeProduced(), state.machines(), state.claimedMilestones(),
-                recipeId, progressMillis, state.toolDurability());
+                recipeId, progressMillis, state.toolDurability(), state.claimedQuests());
     }
 
     private static String nextInstanceId(GameState state, String buildingId) {

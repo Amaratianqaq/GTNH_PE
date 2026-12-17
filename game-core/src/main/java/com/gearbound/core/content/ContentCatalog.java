@@ -30,6 +30,7 @@ public final class ContentCatalog {
     private final List<CraftingRecipeDef> craftingRecipes;
     private final List<StructureBlueprintDef> structureBlueprints;
     private final List<OreSiteDef> oreSites;
+    private final List<QuestDef> quests;
     private final Map<String, AgeDef> agesById;
     private final Map<String, ResourceDef> resourcesById;
     private final Map<String, GatherActionDef> actionsById;
@@ -41,6 +42,7 @@ public final class ContentCatalog {
     private final Map<String, CraftingRecipeDef> craftingRecipesById;
     private final Map<String, StructureBlueprintDef> structureBlueprintsById;
     private final Map<String, OreSiteDef> oreSitesById;
+    private final Map<String, QuestDef> questsById;
 
     private ContentCatalog(
             String contentVersion,
@@ -54,7 +56,8 @@ public final class ContentCatalog {
             List<CraftingStationDef> craftingStations,
             List<CraftingRecipeDef> craftingRecipes,
             List<StructureBlueprintDef> structureBlueprints,
-            List<OreSiteDef> oreSites
+            List<OreSiteDef> oreSites,
+            List<QuestDef> quests
     ) {
         this.contentVersion = contentVersion;
         this.ages = List.copyOf(ages);
@@ -68,6 +71,7 @@ public final class ContentCatalog {
         this.craftingRecipes = List.copyOf(craftingRecipes);
         this.structureBlueprints = List.copyOf(structureBlueprints);
         this.oreSites = List.copyOf(oreSites);
+        this.quests = List.copyOf(quests);
         this.agesById = index(this.ages, AgeDef::id);
         this.resourcesById = index(this.resources, ResourceDef::id);
         this.actionsById = index(this.actions, GatherActionDef::id);
@@ -79,6 +83,7 @@ public final class ContentCatalog {
         this.craftingRecipesById = index(this.craftingRecipes, CraftingRecipeDef::id);
         this.structureBlueprintsById = index(this.structureBlueprints, StructureBlueprintDef::id);
         this.oreSitesById = index(this.oreSites, OreSiteDef::id);
+        this.questsById = index(this.quests, QuestDef::id);
     }
 
     public static ContentCatalog steamAge() {
@@ -149,6 +154,10 @@ public final class ContentCatalog {
         return oreSites;
     }
 
+    public List<QuestDef> quests() {
+        return quests;
+    }
+
     public String initialAgeId() {
         return ages.getFirst().id();
     }
@@ -197,6 +206,10 @@ public final class ContentCatalog {
         return Optional.ofNullable(oreSitesById.get(id));
     }
 
+    public Optional<QuestDef> findQuest(String id) {
+        return Optional.ofNullable(questsById.get(id));
+    }
+
     public Optional<AgeDef> nextAge(String currentAgeId) {
         int currentOrder = age(currentAgeId).order();
         return ages.stream().filter(age -> age.order() > currentOrder).findFirst();
@@ -243,6 +256,7 @@ public final class ContentCatalog {
         private final Map<String, CraftingRecipeDef> craftingRecipes = new LinkedHashMap<>();
         private final Map<String, StructureBlueprintDef> structureBlueprints = new LinkedHashMap<>();
         private final Map<String, OreSiteDef> oreSites = new LinkedHashMap<>();
+        private final Map<String, QuestDef> quests = new LinkedHashMap<>();
 
         private Builder(String contentVersion) {
             this.contentVersion = contentVersion;
@@ -296,6 +310,10 @@ public final class ContentCatalog {
 
         public Builder oreSite(OreSiteDef value) {
             return put(oreSites, "矿点", value == null ? null : value.id(), value);
+        }
+
+        public Builder quest(QuestDef value) {
+            return put(quests, "任务", value == null ? null : value.id(), value);
         }
 
         private <T> Builder put(Map<String, T> target, String kind, String id, T value) {
@@ -464,6 +482,10 @@ public final class ContentCatalog {
                 noteProduction(recipe.requiredAge(), recipe.outputs(), orderById, earliestProductionOrder);
             }
 
+            for (QuestDef quest : quests.values()) {
+                validateQuest(problems, orderById, resources, buildings, earliestProductionOrder, quest);
+            }
+
             Map<String, Integer> advancingCount = new LinkedHashMap<>();
             for (MilestoneDef milestone : milestones.values()) {
                 requireText(problems, "里程碑 " + milestone.id(), milestone.name(), milestone.icon(),
@@ -474,7 +496,7 @@ public final class ContentCatalog {
                 } else {
                     for (Requirement requirement : milestone.requirements()) {
                         validateRequirement(problems, resources, buildings, orderById, earliestProductionOrder,
-                                milestone, requirement);
+                                "里程碑 " + milestone.id(), milestone.requiredAge(), requirement);
                     }
                 }
                 if (milestone.advancesToAge() == null) {
@@ -516,7 +538,8 @@ public final class ContentCatalog {
                     new ArrayList<>(craftingStations.values()),
                     new ArrayList<>(craftingRecipes.values()),
                     new ArrayList<>(structureBlueprints.values()),
-                    new ArrayList<>(oreSites.values())
+                    new ArrayList<>(oreSites.values()),
+                    new ArrayList<>(quests.values())
             );
         }
 
@@ -702,53 +725,79 @@ public final class ContentCatalog {
             }
         }
 
+        private static void validateQuest(
+                List<String> problems,
+                Map<String, Integer> orderById,
+                Map<String, ResourceDef> resources,
+                Map<String, BuildingDef> buildings,
+                Map<String, Integer> earliestProductionOrder,
+                QuestDef quest
+        ) {
+            String owner = "任务 " + quest.id();
+            requireText(problems, owner, quest.name(), quest.icon(), quest.description());
+            requireAge(problems, orderById, owner, quest.requiredAge());
+            if (quest.order() < 0) {
+                problems.add(owner + " 的 order 不能为负");
+            }
+            if (quest.requirements() == null || quest.requirements().isEmpty()) {
+                problems.add(owner + " 至少需要一项条件");
+            } else {
+                for (Requirement requirement : quest.requirements()) {
+                    validateRequirement(problems, resources, buildings, orderById, earliestProductionOrder,
+                            owner, quest.requiredAge(), requirement);
+                }
+            }
+            validateAmounts(problems, resources, owner, "rewards", quest.rewards(), true);
+        }
+
         private static void validateRequirement(
                 List<String> problems,
                 Map<String, ResourceDef> resources,
                 Map<String, BuildingDef> buildings,
                 Map<String, Integer> orderById,
                 Map<String, Integer> earliestProductionOrder,
-                MilestoneDef milestone,
+                String owner,
+                String requiredAge,
                 Requirement requirement
         ) {
             if (requirement == null) {
-                problems.add("里程碑 " + milestone.id() + " 包含空条件");
+                problems.add(owner + " 包含空条件");
                 return;
             }
             Long amount;
             if (requirement instanceof Requirement.HaveResource value) {
                 amount = value.amount();
                 if (!resources.containsKey(value.resourceId())) {
-                    problems.add("里程碑 " + milestone.id() + " 引用了未知资源：" + value.resourceId());
+                    problems.add(owner + " 引用了未知资源：" + value.resourceId());
                 }
-                ensureProducibleBy(problems, orderById, earliestProductionOrder, milestone,
+                ensureProducibleBy(problems, orderById, earliestProductionOrder, owner, requiredAge,
                         value.resourceId(), amount);
             } else if (requirement instanceof Requirement.LifetimeProduced value) {
                 amount = value.amount();
                 if (!resources.containsKey(value.resourceId())) {
-                    problems.add("里程碑 " + milestone.id() + " 引用了未知资源：" + value.resourceId());
+                    problems.add(owner + " 引用了未知资源：" + value.resourceId());
                 }
-                ensureProducibleBy(problems, orderById, earliestProductionOrder, milestone,
+                ensureProducibleBy(problems, orderById, earliestProductionOrder, owner, requiredAge,
                         value.resourceId(), amount);
             } else if (requirement instanceof Requirement.BuildingCount value) {
                 amount = value.amount();
                 BuildingDef building = buildings.get(value.buildingId());
                 if (building == null) {
-                    problems.add("里程碑 " + milestone.id() + " 引用了未知设备：" + value.buildingId());
+                    problems.add(owner + " 引用了未知设备：" + value.buildingId());
                 } else {
-                    Integer milestoneOrder = orderById.get(milestone.requiredAge());
+                    Integer milestoneOrder = orderById.get(requiredAge);
                     Integer buildingOrder = orderById.get(building.requiredAge());
                     if (milestoneOrder != null && buildingOrder != null && buildingOrder > milestoneOrder) {
-                        problems.add("里程碑 " + milestone.id() + " 要求的设备 " + building.id()
+                        problems.add(owner + " 要求的设备 " + building.id()
                                 + " 在其所处时代之后才解锁");
                     }
                 }
             } else {
-                problems.add("里程碑 " + milestone.id() + " 包含未知条件类型");
+                problems.add(owner + " 包含未知条件类型");
                 return;
             }
             if (amount == null || amount <= 0) {
-                problems.add("里程碑 " + milestone.id() + " 的条件数量必须大于 0");
+                problems.add(owner + " 的条件数量必须大于 0");
             }
         }
 
@@ -756,7 +805,8 @@ public final class ContentCatalog {
                 List<String> problems,
                 Map<String, Integer> orderById,
                 Map<String, Integer> earliestProductionOrder,
-                MilestoneDef milestone,
+                String owner,
+                String requiredAge,
                 String resourceId,
                 Long amount
         ) {
@@ -764,11 +814,11 @@ public final class ContentCatalog {
                 return;
             }
             Integer availableOrder = earliestProductionOrder.get(resourceId);
-            Integer milestoneOrder = orderById.get(milestone.requiredAge());
+            Integer milestoneOrder = orderById.get(requiredAge);
             if (availableOrder == null) {
-                problems.add("里程碑 " + milestone.id() + " 要求的资源 " + resourceId + " 没有任何产出途径");
+                problems.add(owner + " 要求的资源 " + resourceId + " 没有任何产出途径");
             } else if (milestoneOrder != null && availableOrder > milestoneOrder) {
-                problems.add("里程碑 " + milestone.id() + " 要求的资源 " + resourceId
+                problems.add(owner + " 要求的资源 " + resourceId
                         + " 在其所处时代之后才可生产");
             }
         }

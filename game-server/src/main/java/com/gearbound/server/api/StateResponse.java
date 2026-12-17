@@ -21,6 +21,7 @@ public record StateResponse(
         Map<String, Long> lifetimeProduced,
         List<MachineState> machines,
         Set<String> claimedMilestones,
+        Set<String> claimedQuests,
         long serverTimeEpochMillis,
         long lastSimulatedAtEpochMillis,
         OfflineReportResponse offlineReport
@@ -39,6 +40,7 @@ public record StateResponse(
                 state.lifetimeProduced(),
                 state.machines(),
                 state.claimedMilestones(),
+                state.claimedQuests(),
                 serverTime,
                 lastSimulatedAt,
                 offlineReport

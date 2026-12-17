@@ -20,6 +20,7 @@ public final class SteamAgeContentPack implements ContentPack {
         registerBuildings(b);
         registerRecipes(b);
         registerMilestones(b);
+        registerQuests(b);
         registerTools(b);
         registerCraftingStations(b);
         registerCraftingRecipes(b);
@@ -295,6 +296,64 @@ public final class SteamAgeContentPack implements ContentPack {
                 "为当前版本画上句号，也为下一段工业旅程留下接口。",
                 "steam", null,
                 List.of(new Requirement.LifetimeProduced("steam_core", 1))));
+    }
+
+    private static void registerQuests(ContentCatalog.Builder b) {
+        b.quest(new QuestDef("q_first_wood", "先动起手来", "🪓",
+                "从徒手伐木开始。累计拿到 3 根原木，再把它们劈成木板，为工作台与第一把工具做准备。",
+                "frontier", true, 10,
+                List.of(new Requirement.LifetimeProduced("wood", 3)),
+                counts("planks", 2)));
+        b.quest(new QuestDef("q_workbench", "搭起工作台", "🧰",
+                "用 4 块木板与 4 根木棍搭起工作台。它是手工制作、工具与后续石模的起点。",
+                "frontier", true, 20,
+                List.of(new Requirement.BuildingCount("workbench", 1)),
+                counts("sticks", 2)));
+        b.quest(new QuestDef("q_first_furnace", "点起第一座熔炉", "🔥",
+                "用石块与黏土砌一座熔炉。用原木作燃料，它能把铜锡矿石炼成锭，也能烧砖与焦炉砖。",
+                "frontier", true, 30,
+                List.of(new Requirement.BuildingCount("furnace", 1)),
+                counts("wood", 4)));
+        b.quest(new QuestDef("q_coke_oven", "砌起焦炉", "🧱",
+                "把焦炉砖与石块砌成 3×3 焦炉。干馏原木可得到木炭与杂酚油，煤也能炼成焦煤。",
+                "frontier", true, 40,
+                List.of(new Requirement.BuildingCount("coke_oven", 1)),
+                counts("coal", 2)));
+        b.quest(new QuestDef("q_smeltery", "建起冶炼炉", "🌋",
+                "用砖、焦炉砖与铜锭建起冶炼炉。舀取熔岩后，就能把铜锡矿石熔成熔融金属并合金成熔融青铜。",
+                "frontier", true, 50,
+                List.of(new Requirement.BuildingCount("smeltery", 1)),
+                counts("lava", 2)));
+        b.quest(new QuestDef("q_bronze", "铸出第一炉青铜", "🥉",
+                "用冶炼炉累计铸出 4 块青铜锭。完成它后，到时代里程碑领取「铸出第一炉青铜」，翻开青铜时代。",
+                "frontier", true, 60,
+                List.of(new Requirement.LifetimeProduced("bronze_ingot", 4)),
+                counts("bronze_plate", 1)));
+        b.quest(new QuestDef("q_optional_mortar", "可选：凿一只研钵", "🪨",
+                "用石块与燧石做研钵，把沙砾打成燧石的效率从 3:1 提升到 2:1。",
+                "frontier", false, 110,
+                List.of(new Requirement.BuildingCount("mortar", 1)),
+                counts("gravel", 4)));
+        b.quest(new QuestDef("q_optional_gravel", "可选：多备一把沙砾", "🪨",
+                "累计挖取 20 把沙砾。沙砾既能打制燧石，也是焦炉砖的原料。",
+                "frontier", false, 120,
+                List.of(new Requirement.LifetimeProduced("gravel", 20)),
+                counts("flint", 2)));
+        b.quest(new QuestDef("q_optional_torch", "可选：点亮营地", "🔥",
+                "用杂酚油、木棍与植物纤维扎出 2 根火把，为之后的夜间探索备好照明。",
+                "frontier", false, 130,
+                List.of(new Requirement.LifetimeProduced("torch", 2)),
+                counts("creosote", 1)));
+        b.quest(new QuestDef("q_optional_bronze_cast", "可选：试铸青铜斧头", "🪓",
+                "用 2 份熔融青铜与黏土斧头模铸出 1 件青铜斧头，体验锭模之外的部件浇铸。",
+                "frontier", false, 140,
+                List.of(new Requirement.LifetimeProduced("bronze_axe_head", 1)),
+                counts("bronze_ingot", 1)));
+        b.quest(new QuestDef("q_optional_iron_gear", "可选：锯一只铁齿轮", "⚙️",
+                "青铜时代用铁锯与铁锉把铁板加工成一只铁齿轮，为后续机器零件练手。",
+                "bronze", false, 150,
+                List.of(new Requirement.LifetimeProduced("iron_gear", 1)),
+                counts("iron_plate", 1)));
     }
 
     private static void registerTools(ContentCatalog.Builder b) {
