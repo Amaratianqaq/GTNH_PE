@@ -573,9 +573,21 @@ function actionCardHtml(action) {
     const unlocked = isUnlocked(action.requiredAge);
     const active = app.state.activeActionId === action.id;
     const requiredAge = ageOf(action.requiredAge);
-    const pct = active ? progressPct(action.durationMillis, app.state.actionProgressMillis) : 0;
+    const toolRequirements = action.toolRequirements || [];
+    const waitingForTool = active && app.state.actionProgressMillis === 0
+        && missingToolRequirements(action).length > 0;
+    const pct = active && !waitingForTool
+        ? progressPct(action.durationMillis, app.state.actionProgressMillis) : 0;
     let footer;
-    if (active) {
+    if (active && waitingForTool) {
+        footer = `<div class="meter" aria-label="当前行动进度">
+                <span class="meter-fill" data-progress-kind="action" style="width:0%"></span>
+            </div>
+            <div class="meter-caption">
+                <span>等待可用工具</span>
+                <span data-remaining-kind="action">等待工具</span>
+            </div>`;
+    } else if (active) {
         footer = `<div class="meter" aria-label="当前行动进度">
                 <span class="meter-fill" data-progress-kind="action" style="width:${pct.toFixed(2)}%"></span>
             </div>
@@ -594,7 +606,9 @@ function actionCardHtml(action) {
             <div class="card-title">
                 <div class="title-line">
                     <h3>${esc(action.name)}</h3>
-                    ${active ? '<span class="tag tag-live"><i></i>进行中</span>' : ''}
+                    ${active ? (waitingForTool
+                        ? '<span class="tag tag-waiting">等待工具</span>'
+                        : '<span class="tag tag-live"><i></i>进行中</span>') : ''}
                     ${!unlocked ? '<span class="tag">未解锁</span>' : ''}
                 </div>
                 <p class="card-desc">${esc(action.description)}</p>
@@ -605,6 +619,9 @@ function actionCardHtml(action) {
             <div class="io-group">${amountChips(action.outputs)}</div>
             <span class="cycle-time">${esc(fmtDuration(action.durationMillis))}</span>
         </div>
+        ${toolRequirements.length > 0
+            ? `<div class="craft-tools-row action-tool-row"><span>工具要求</span>${toolRequirementChips(action)}</div>`
+            : ''}
         <div class="card-footer">${footer}</div>
     </article>`;
 }
@@ -802,10 +819,17 @@ function toolRequirementChips(recipe) {
         const label = example
             ? `${example.name}${higherTierAvailable ? ' 或更高' : ''}`
             : `${requirement.family} ≥ ${requirement.minTier} 级`;
-        return `<span class="tool-chip ${owned ? 'is-have' : ''}" title="需要 ${esc(requirement.family)} 等级 ${requirement.minTier} 或更高${owned ? '；已有可用工具' : ''}">
+        return `<span class="tool-chip ${owned ? 'is-have' : 'is-missing'}" title="需要 ${esc(requirement.family)} 等级 ${requirement.minTier} 或更高${owned ? '；已有可用工具' : '；缺少可用工具'}">
             <span aria-hidden="true">${example?.icon || '🔧'}</span>${esc(label)}
         </span>`;
     }).join('');
+}
+
+function missingToolRequirements(item) {
+    return (item?.toolRequirements || []).filter((requirement) =>
+        !(app.maps.toolsByFamily.get(requirement.family) || []).some((tool) =>
+            tool.tier >= requirement.minTier
+            && Number(app.state.toolDurability?.[tool.id] || 0) > 0));
 }
 
 function craftingView() {
@@ -827,10 +851,11 @@ function craftingView() {
         '手工制作与采集、设备产线并行推进。同一时间只进行一个制作任务，切换配方会清零当前周期。',
         '可执行配方', String(unlockedCount), ` / ${recipes.length}`)
         + jobHtml
+        + toolBeltHtml()
         + groups.map((group) => craftingStationHtml(group.station, group.recipes)).join('')
         + `<div class="tip-strip">
             <span class="tip-mark">提示</span>
-            <p>制作任务优先于自动设备消耗共享原料；缺原料或缺可用工具时只会待机，不会扣除任何东西。工具损坏后可用修理配方恢复。</p>
+            <p>制作任务优先于自动设备消耗共享原料；缺原料或缺可用工具时只会待机，不会扣除任何东西。工具损坏后在「随身工具」中修理即可恢复。</p>
         </div>`;
 }
 
@@ -860,6 +885,56 @@ function craftingJobHtml(recipe, station) {
             <span data-remaining-kind="craft">${started ? esc(remainingText(recipe.durationMillis, progress)) : '待启动'}</span>
         </div>
         <div class="craft-tools-row"><span>工具要求</span>${toolRequirementChips(recipe)}</div>
+    </section>`;
+}
+
+function toolBeltHtml() {
+    const entries = Object.entries(app.state.toolDurability || {})
+        .filter(([toolId]) => app.maps.tools.has(toolId))
+        .map(([toolId, durability]) => ({
+            tool: app.maps.tools.get(toolId),
+            durability: Number(durability) || 0,
+        }));
+    if (entries.length === 0) {
+        return '';
+    }
+    const broken = entries.filter((entry) => entry.durability <= 0).length;
+    const cards = entries.map(({ tool, durability }) => {
+        const full = durability >= tool.maxDurability;
+        const pct = progressPct(tool.maxDurability, durability);
+        const repairCost = Object.entries(tool.repairCost || {});
+        const canRepair = repairCost.every(([resourceId, need]) => stock(resourceId) >= need);
+        const costHtml = repairCost.length === 0
+            ? '<span class="tool-cost">无需材料</span>'
+            : repairCost.map(([resourceId, need]) => {
+                const resource = app.maps.resources.get(resourceId);
+                return `<span class="tool-cost ${stock(resourceId) >= need ? '' : 'is-short'}"><span aria-hidden="true">${resource?.icon || '•'}</span>${esc(resource?.name || resourceId)} ×${need}</span>`;
+            }).join('');
+        const actionHtml = full
+            ? '<span class="tag tag-claimed">满耐久</span>'
+            : `<button class="btn btn-small ${canRepair ? 'btn-primary' : ''}" type="button" data-action="repair-tool" data-id="${esc(tool.id)}" ${canRepair ? '' : 'disabled'}>修理</button>`;
+        return `<article class="tool-belt-item ${durability <= 0 ? 'is-broken' : ''} ${full ? 'is-full' : ''}">
+            <div class="tool-belt-head">
+                <div class="emoji-tile" aria-hidden="true">${tool.icon}</div>
+                <div class="tool-belt-copy">
+                    <div class="title-line">
+                        <h3>${esc(tool.name)}</h3>
+                        ${durability <= 0 ? '<span class="tag tag-waiting">已损坏</span>' : ''}
+                    </div>
+                    <p>${esc(tool.family)} · 耐久 ${fmt(durability)} / ${tool.maxDurability}</p>
+                </div>
+                ${actionHtml}
+            </div>
+            <div class="meter tool-meter"><span class="meter-fill" style="width:${pct.toFixed(1)}%"></span></div>
+            <div class="craft-tools-row"><span>修理成本</span>${costHtml}</div>
+        </article>`;
+    }).join('');
+    return `<section class="tool-belt-section">
+        <div class="section-bar">
+            <h3>随身工具</h3>
+            <span>${entries.length} 件 · ${broken > 0 ? `${broken} 件损坏` : '全部可用'} · 采集/制作开始时消耗耐久</span>
+        </div>
+        <div class="tool-belt-grid">${cards}</div>
     </section>`;
 }
 
@@ -1058,7 +1133,9 @@ function focusCardHtml() {
     const action = app.state.activeActionId ? app.maps.actions.get(app.state.activeActionId) : null;
     let focus;
     if (action) {
-        const pct = progressPct(action.durationMillis, app.state.actionProgressMillis);
+        const waitingForTool = app.state.actionProgressMillis === 0
+            && missingToolRequirements(action).length > 0;
+        const pct = waitingForTool ? 0 : progressPct(action.durationMillis, app.state.actionProgressMillis);
         focus = `<div class="focus-main">
                 <div class="emoji-tile" aria-hidden="true">${action.icon}</div>
                 <div class="focus-copy">
@@ -1070,8 +1147,8 @@ function focusCardHtml() {
                 <span class="meter-fill" data-progress-kind="action" style="width:${pct.toFixed(2)}%"></span>
             </div>
             <div class="meter-caption">
-                <span>下一轮收获</span>
-                <span data-remaining-kind="action">${esc(remainingText(action.durationMillis, app.state.actionProgressMillis))}</span>
+                <span>${waitingForTool ? '等待可用工具' : '下一轮收获'}</span>
+                <span data-remaining-kind="action">${waitingForTool ? '等待工具' : esc(remainingText(action.durationMillis, app.state.actionProgressMillis))}</span>
             </div>`;
     } else {
         focus = `<p class="empty-focus">还没有选择手工行动。先让双手动起来，第一炉炭火才有原料。</p>
@@ -1217,8 +1294,10 @@ function updateProgressBars() {
     const elapsed = Math.max(0, performance.now() - app.receivedAt);
     const state = app.state;
     const action = state.activeActionId ? app.maps.actions.get(state.activeActionId) : null;
-    const actionProgress = action ? state.actionProgressMillis + elapsed : 0;
-    const actionPct = action ? progressPct(action.durationMillis, actionProgress) : 0;
+    const actionWaitingForTool = Boolean(action && Number(state.actionProgressMillis || 0) === 0
+        && missingToolRequirements(action).length > 0);
+    const actionProgress = action && !actionWaitingForTool ? state.actionProgressMillis + elapsed : 0;
+    const actionPct = action && !actionWaitingForTool ? progressPct(action.durationMillis, actionProgress) : 0;
     const crafting = state.activeCraftingId ? app.maps.craftingRecipes.get(state.activeCraftingId) : null;
     const craftingStarted = Boolean(crafting && Number(state.craftingProgressMillis || 0) > 0);
     const craftingProgress = craftingStarted ? state.craftingProgressMillis + elapsed : 0;
@@ -1242,7 +1321,8 @@ function updateProgressBars() {
     }
     for (const el of document.querySelectorAll('[data-remaining-kind="action"]')) {
         if (action) {
-            el.textContent = remainingText(action.durationMillis, actionProgress);
+            el.textContent = actionWaitingForTool
+                ? '等待工具' : remainingText(action.durationMillis, actionProgress);
         }
     }
     for (const el of document.querySelectorAll('[data-progress-kind="craft"]')) {
@@ -1497,6 +1577,8 @@ async function handleClick(event) {
         } else {
             await sendCommand('/api/commands/stop-crafting', {});
         }
+    } else if (action === 'repair-tool') {
+        await sendCommand('/api/commands/repair-tool', { toolId: el.dataset.id });
     } else if (action === 'build') {
         await sendCommand('/api/commands/build', { buildingId: el.dataset.id });
     } else if (action === 'toggle-machine') {

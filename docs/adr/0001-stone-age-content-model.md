@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 |---|---|
-| 状态 | 已采纳（S1.1 定义骨架、S1.2 制作槽与 schema v2 已落地；工具耐久/修理行为留给 S1.3） |
+| 状态 | 已采纳（S1.1 定义骨架、S1.2 制作槽/schema v2、S1.3 工具耐久与修理均已落地；S1.4 起接入正式石器内容） |
 | 日期 | 2026-12-17 |
 | 关联任务 | S1.1；直接影响 S1.2、S1.3、S1.6、S1.8、W1.1、W1.3、W1.8 |
 | 关联文档 | [荒野手作设计草案](../design/stone-age.md)、[任务拆分与恢复面板](../plans/wilderness-and-world-map.md) |
@@ -34,16 +34,20 @@
 ```java
 public record ToolDef(
         String id, String name, String icon, String description,
-        String family, int tier, int maxDurability) {}
+        String family, int tier, int maxDurability,
+        Map<String, Integer> repairCost) {}
 
 public record ToolRequirement(String family, int minTier) {}
 ```
 
 - `id` 是具体工具（如 `flint_pickaxe`、`iron_hammer`）；`family` 是工具类别（如 `pickaxe`、`hammer`、`saw`）；`tier` 从 1 起，越高代表材料/等级越好；`maxDurability > 0`。
+- `repairCost` 是把未满/损坏工具一次修到满耐久的资源成本；空 map 表示不需要材料。7 参数旧构造器保留并默认空成本，S1.3 起真实工具由内容包指定成本；校验会确认成本资源存在且数量为正。
 - 制作配方可以要求“任意一把 `family`、`tier ≥ minTier` 的可用工具”。不强制具体工具 ID，便于以后替换材料而保持配方不变。
 - 配方校验会确认：`toolRequirements` 非空列表、同一配方对同一 `family` 最多一条、并且目录里确实存在满足条件的 `ToolDef`。否则内容错误在启动时暴露。
 - 运行时（S1.3）的选择规则预先钉死：从所有已拥有、耐久 > 0 且满足要求的工具中，选 `tier` 最低的一把；同 tier 选当前耐久最低的一把；再按工具 ID 字典序破平。这样不会为了普通制作先用掉更好的工具，且结果确定。
 - 工具在“周期开始”时消耗耐久（具体每次消耗多少由工具/配方属性在 S1.2 ADR 或实现中确定，首版先定为 1）；**本周期仍会完成**，随后耐久为 0 的工具视为损坏，后续配方不会选它。修理配方/动作把耐久补回 `maxDurability`，不会永久丢失工具。运行状态只保存“拥有的工具 → 剩余耐久”，不保存派生的 broken 标志。
+- **采集行动也使用同一工具规则**：`GatherActionDef` 增加可选的 `toolRequirements`（7 参数旧构造器默认空列表）。周期开始时若无需工具或能选到可用工具就扣耐久并启动；无可用工具时行动停在进度 0 等待，不产出、不扣任何东西；`repairTool` 后排下次推进自动恢复。切换行动不会退回已经在本周期扣除的耐久，已经开始的本周期仍会完成。
+- **修理**：`GameEngine.repairTool(state, toolId)` 要求工具已拥有且未满；按 `repairCost` 扣一次资源并直接补满。满耐久时是无操作（state 原样返回）；无资源或未拥有则抛错。它不占制作槽、不改变当前周期进度；首版是即时修理，不另设修理队列。
 
 **不在 S1.1 做**：工具实例品质、多个同名工具、Tinkers 词条/部件替换；这些需要时再迁移，不预先塞进记录。
 
@@ -66,7 +70,7 @@ public record CraftingRecipeDef(
 - 可用性 = 时代满足 `requiredAge` 且制作站要求（若需要建筑）已建成。`requiredAge` 不能早于制作站或所需建筑的解锁时代。
 - 运行时（已实现于 S1.2）只设一个“当前制作任务”槽：同一时间玩家只能推进一条制作配方，它和手工采集行动、设备循环并行。选定/切换时重置制作进度；切换前界面确认；一次周期在开始时扣除输入与工具耐久，完成时入库输出。工具/输入不足时待机，不静默吞唯一关键物品。
 - **进度字段代替独立 active 标志**：`craftingProgressMillis == 0` 表示当前没有已预扣原料的周期（刚选中、等待启动，或恰在周期边界完成）；`>0` 表示本周期原料与工具耐久已经扣除。`advance` 一旦成功启动制作周期就必然推进正时长，因此返回/写盘的状态不会出现“已扣料但零进度”的歧义；`selectCrafting` 后直接保存的状态只表示已选择、尚未扣料。
-- **争用顺序**：同一事件时刻，先尝试启动当前制作任务（扣共享原料与工具耐久），再让自动设备按实例顺序启动；设备之间原有的贪心顺序不变。这样玩家明确选定的制作不会被自动设备插队。
+- **争用顺序**：同一事件时刻，先尝试启动当前制作任务（扣共享原料与工具耐久），再尝试启动采集行动（按需扣工具耐久），最后让自动设备按实例顺序启动；设备之间原有的贪心顺序不变。这样玩家明确选定的制作/采集不会被自动设备插队。
 - 为什么不让工作台成为普通 `RecipeDef` 设备：徒手制作没有设备实例；制作需要工具条件、单任务槽与不同的 UI 语义。强行共用会让 `MachineState` 既表示自动设备又表示制作站，破坏现有设备模拟的清晰性。
 - 现有 `RecipeDef` 在 S1.1 **不增加工具字段**。如果后续证明某些机器配方也需要工具条件，再以兼容方式扩展；首版铁工具/板材相关工具条件走 `CraftingRecipeDef`。
 
@@ -116,7 +120,7 @@ controller = (2, 0)，allowRotation = true，allowWallSharing = true
 |---|---:|---|---|
 | S1.1（已完成） | 1 | 无；只加静态定义 | 无 |
 | S1.2（已完成） | 2 | 增加 `activeCraftingId`、`craftingProgressMillis`、`toolDurability`（预留，先为空） | 实现 v1→v2：旧档补默认值（null/0/空 map）；读档支持 v1 与 v2 |
-| S1.3（下一步） | 2 | 启用 `toolDurability` 的耐久/修理逻辑，不再加字段 | 用 S1.2 的迁移测试覆盖旧工具默认空档 |
+| S1.3（已完成） | 2 | 启用 `toolDurability` 的采集消耗、损坏等待与修理逻辑，不再加字段 | 用 S1.2 的迁移测试覆盖旧工具默认空档；新增工具 roundtrip 测试 |
 | W1.3 | 3 | 加入 `world` 状态（按 W1.1 划分归属） | 实现 v2→v3 并链式迁移 v1→v2→v3；v1 档不会因缺少世界字段被拒 |
 
 `toolDurability` 首版是 `Map<String, Long>`：键为 `ToolDef.id`，值为剩余耐久（0 表示已拥有但损坏；无键表示未拥有）。本版不保存同名工具的多个实例；`maxDurability` 从当前目录读取，调高上限不需要迁移；若下调上限，旧档可能越界，S1.3 必须提供夹取迁移或明确的校验/拒绝策略。
@@ -137,10 +141,12 @@ controller = (2, 0)，allowRotation = true，allowWallSharing = true
 
 - S1.1 只新增静态定义与校验；S1.1 当时现有 21 项测试行为不变，新增 3 个内容骨架测试。S1.2 在这些定义之上启用制作行为，**内置内容包仍不注册制作配方**，因此当前正常新档的玩法与数值保持原样。
 - S1.2 已补齐：制作任务槽与 `advance` 行为、`GameState` schema v2 与 v1 迁移、命令/API、`SaveStateValidator` 校验与按条件显示的“手工制作”页。后续 S1.4 起才往内置目录加入真正的石器时代配方。
-- S1.3 启用工具持有/消耗/修理；S1.6/S1.8 注册焦炉、冶炼炉内容与蓝图引用；W1.8 消费同一蓝图元数据做真实多方块校验。
+- S1.3 已启用工具持有/消耗/修理；S1.4 起加入正式工具来源与石器配方；S1.6/S1.8 注册焦炉、冶炼炉内容与蓝图引用；W1.8 消费同一蓝图元数据做真实多方块校验。
 - 本次代码入口：`game-core/.../content/ToolDef.java`、`ToolRequirement.java`、`CraftingStationDef.java`、`CraftingRecipeDef.java`、`StructureBlueprintDef.java`、`BuildingDef.java`、`ContentCatalog.java`；接口测试入口 `ContentModelSkeletonTest.java` 与 `GameApiTest.java`。
 
-## 7. 实施记录（S1.2）
+## 7. 实施记录
+
+### S1.2（已完成）
 
 - **规则**：`GameEngine.selectCrafting` / `stopCrafting` / `advance` 实现制作任务；`GameState` 追加 `activeCraftingId`、`craftingProgressMillis`、`toolDurability`。`advance` 在每次可能启动制作周期时先尝试制作，再启动设备；工具选择按 ADR 的等级/耐久/ID 规则，扣 1 耐久，0 视为损坏且仍保留在 map 中。分块推进与一次推进在制作/工具存在时仍相等。
 - **存档**：`SaveGame.CURRENT_SCHEMA_VERSION = 2`。`JsonFileSaveRepository.load()` 读取 `schemaVersion`：1 → `LegacySaveV1` → `SaveMigrations.fromV1`（补 `null / 0 / 空 map`）；2 → 当前 `SaveGame`；其他版本拒绝并走既有坏档隔离。旧档迁移成功后写回 v2。
@@ -148,3 +154,12 @@ controller = (2, 0)，allowRotation = true，allowWallSharing = true
 - **API**：`StateResponse` 增加 `activeCraftingId`、`craftingProgressMillis`、`toolDurability`；新增 `POST /api/commands/select-crafting`（`{"recipeId":"..."}`）与 `POST /api/commands/stop-crafting`。`/api/catalog` 的 `saveSchemaVersion` 现在是 2。
 - **界面**：当目录中存在制作配方时，PC 导航增加「手工制作」页：按制作站分组，展示配方输入/输出/时间、工具要求与是否已有可用工具（绿色标识），支持开始、切换确认、停止确认与实时进度；内置目录尚无配方时该页不显示，现有导航保持三项。
 - **验证**：`CraftingEngineTest`（8 项）、`SaveMigrationTest`（2 项）新增；`GameServiceTest` 增加 v1 启动迁移；`GameApiTest` 校验 schema 2、状态新字段与新命令。完整测试共 **35** 项，全部通过；临时目录中的无头 Chrome 对内置目录和含制作炉目录的 fixture 做了 UI 验证。UI 验证脚本不随仓库提交。
+
+### S1.3（已完成）
+
+- **规则**：`ToolDef` 增加 `repairCost`（旧 7 参数构造器默认空成本）；`GatherActionDef` 增加可选 `toolRequirements`（旧 7 参数构造器默认空列表）。`advance` 启动周期的工具优先级固定为 **制作 → 采集 → 自动设备**；采集没有可用工具时停在进度 0 等待，输出只在周期完成时入库。工具耐久为 0 时仍保留在 `toolDurability` 中表示损坏。
+- **不额外做装备槽**：不提供手动暂停工具、切换工具或为每个配方绑定具体工具；每周期从已拥有且耐久足够的工具中按同一确定性规则自动选。停机原因只有缺工具/缺原料，修复后自动继续。
+- **修理**：新增 `GameEngine.repairTool(state, toolId)`，已拥有且未满的工具按 `repairCost` 扣一次资源并恢复到 `maxDurability`；满耐久返回原 state；未拥有/资源不足抛 `GameCommandException`。不占制作槽，不改变正在推进的周期。
+- **API**：新增 `POST /api/commands/repair-tool`（`{"toolId":"flint_axe"}`）；`StateResponse` 的 schema 字段不变，仍为 v2。
+- **界面**：采集行动卡显示工具要求（缺少可用工具时红色标注并显示“等待工具”，修复后自动恢复）；「手工制作」页新增「随身工具」区，显示耐久条、损坏标记、修理成本与修理按钮。内置目录无工具时该区不显示。
+- **验证**：新增 `ToolDurabilityEngineTest`（7 项：采集磨损/损坏停止、等待后修理恢复、修理归属/材料校验、周期中修理不重置进度且不重复扣耐久、切换行动不退款、制作先于采集争用工具、含采集工具的分块等价）；`SaveMigrationTest` 增加 v2 工具耐久 roundtrip；`GameApiTest` 增加修理未知工具的错误契约。完整测试共 **43** 项，全部通过；Playwright fixture 验证了等待工具、红色缺失 chip、损坏工具带、修理后扣料与恢复、内置目录导航不变。实现细节：`GameEngine`、`ContentCatalog`、`GameService`/`GameController`、[app.js](../../game-server/src/main/resources/static/app.js)、[styles.css](../../game-server/src/main/resources/static/styles.css)。

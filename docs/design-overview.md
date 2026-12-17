@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 |---|---|
-| 文档版本 | 0.1（框架与首个可玩纵切） |
+| 文档版本 | 0.2（框架、蒸汽纵切与石器制作/工具骨架） |
 | 编写日期 | 2026-12-17 |
 | 当前内容范围 | 荒野手作 → 青铜时代 → 蒸汽时代 → 第一枚蒸汽核心 |
 | 技术基线 | Java 21、Spring Boot 3.5.16、原生 HTML/CSS/ES Module、Maven 多模块 |
@@ -146,12 +146,12 @@ sequenceDiagram
 |---|---|---|
 | `AgeDef` | `order, id, name, icon, summary` | 线性时代；`order` 从 0 连续递增 |
 | `ResourceDef` | `id, name, icon, category, description` | 材料库与所有配方引用的资源 |
-| `GatherActionDef` | `requiredAge, durationMillis, outputs` | 无输入、单次产出；同一时间只能选中一项 |
+| `GatherActionDef` | `requiredAge, durationMillis, outputs, toolRequirements[]` | 无原料输入、单次产出；同一时间只能选中一项；可选工具要求在每个周期开始时扣耐久 |
 | `BuildingDef` | `requiredAge, maxCount, cost, blueprintId?` | 可建多台的设备类型、一次性时代建筑，或引用 2D 多块蓝图的设备 |
 | `RecipeDef` | `buildingId, requiredAge, durationMillis, inputs, outputs` | 绑定到设备类型；每台实例选择其中一个 |
 | `MilestoneDef` | `requiredAge, advancesToAge?, requirements[]` | 可领取条件；`advancesToAge` 非空时推进到下一个时代 |
 | `Requirement`（sealed） | `HaveResource` / `LifetimeProduced` / `BuildingCount` | 里程碑条件；按类型求值并可序列化到前端 |
-| `ToolDef` / `ToolRequirement` | `family, tier, maxDurability` / `family, minTier` | 工具静态定义，以及制作配方对某类工具的最低等级要求 |
+| `ToolDef` / `ToolRequirement` | `family, tier, maxDurability, repairCost` / `family, minTier` | 工具静态定义、一次修满的成本，以及配方/行动对某类工具的最低等级要求 |
 | `CraftingStationDef` / `CraftingRecipeDef` | `requiredAge, requiredBuildingId?` / `stationId, durationMillis, inputs, outputs, toolRequirements[]` | 制作站与带时间、工具条件的制作配方 |
 | `StructureBlueprintDef` | `width, height, rows, legend, controllerX/Y, allowRotation, allowWallSharing` | 2D 多方块占位蓝图元数据；世界层 W1.8 负责最终校验/实例化 |
 
@@ -161,10 +161,11 @@ S1.1 加入了上述静态定义与校验，S1.2 启用了制作任务、工具�
 
 ### 4.3 关键不变量
 
-- 任何时刻至多一项手工行动、一个当前制作任务；只有启用手工行动、选中的制作周期和 `enabled && active` 的设备会推进周期。
+- 任何时刻至多一项手工行动、一个当前制作任务；只有已获得可用工具（若行动有要求）的手工行动、已启动的制作周期和 `enabled && active` 的设备会推进周期。
 - 配方输入在周期**开始**时扣除，输出在周期**结束**时加入库存与累计产出；不会凭空出现中间态材料。制作配方的工具不被消耗，但在周期开始时每种所需工具各减少 1 耐久。
 - 工具选择确定且保守：先选满足等级的最低 `tier`，同 tier 选当前耐久最低者，再按 ID 字典序；耐久为 0 的工具仍保留但不再可用，本周期已经使用它启动时仍会完成。
-- 同一时刻争用共享原料时，玩家选定的制作任务先于自动设备扣料；设备之间仍按 `machines` 实例顺序贪心。
+- 同一时刻争用共享工具/原料时，优先级固定为 **制作任务 → 采集行动 → 自动设备**；设备之间仍按 `machines` 实例顺序贪心。采集行动缺工具、制作缺工具/原料时停在进度 0 等待，不消耗任何东西。
+- 工具耐久为 0 时仍保留在 `toolDurability` 中表示“已拥有但损坏”；`repairTool` 按 `ToolDef.repairCost` 扣一次资源并补满，满耐久修理是无操作，不占制作槽也不重置当前进度。
 - 没有输入的配方（例如水井抽水）在 `enabled` 时自动启动并循环。
 - 多台设备争用同一原料时，按 `machines` 列表（即建造）顺序贪心分配。
 - 库存与累计产出使用饱和加法，上限为 `GameState.MAX_STOCK = 9e15`，长时间挂机不会溢出成负数。
@@ -192,20 +193,23 @@ while remaining > 0:
     if 有选中的制作配方 且 craftingProgress == 0:
         若原料足够且每条工具要求都能找到可用工具：
             扣除原料与每种工具各 1 点耐久，本周期进入“已启动”
+    if 有选中的采集行动 且 actionProgress == 0:
+        若没有工具要求或能找到所有要求的可用工具：
+            每种工具各扣 1 点耐久，本周期进入“已启动”
     按实例顺序，为所有 enabled、未 active、有配方且原料足够的设备：
         扣除输入，active := true，progress := 0
 
     dt := 距离下一次“行动、制作或设备完成”的最短时间（没有可推进对象则退出）
     step := min(dt, remaining)
-    推进手工行动、已启动的制作周期与所有 enabled && active 设备的 progress += step
+    推进已启动的手工行动、已启动的制作周期与所有 enabled && active 设备的 progress += step
     remaining -= step
     if step < dt: 退出
 
     对恰好在本时刻完成的周期：
-        行动：产出入库，行动进度归零并自动开始下一轮
+        行动：产出入库，行动进度归零（下一次 while 顶部再尝试扣下一周期的工具耐久）
         制作：产出入库，制作进度归零（下一次 while 顶部再尝试扣下一周期原料/工具）
         设备：产出入库，active := false，progress := 0
-    // 下一轮 while 顶部会先尝试制作，再为设备扣下一周期的输入
+    // 下一轮 while 顶部按“制作 → 采集 → 设备”顺序尝试启动
 ```
 
 几个重要细节：
@@ -216,6 +220,7 @@ while remaining > 0:
 4. **分块等价**。一次性推进 T 毫秒，与任意按毫秒分块累计推进 T 毫秒，最终 `GameState` 与总收益一致。`GameEngineTest#oneLargeAdvanceAndManySmallAdvancesReachTheSameState` 用一次 600 秒与 600 次 1 秒对比锁定这一性质。
 5. **边界处的“下一周期”**。如果推进恰好在周期完成边界结束，新周期会在下一次推进开始时才扣料；如果推进还没结束，则立即继续。这个选择让分块边界不影响结果。
 6. **制作优先级与工具**。制作任务在每轮尝试启动时先于设备扣共享原料；工具按等级/耐久/ID 规则确定性选择，周期开始扣 1 耐久。`CraftingEngineTest` 用一次/分块对比、缺工具/缺料、优先级与耐久耗尽场景锁定这些性质。
+7. **采集工具与损坏等待**。采集行动的工具要求与制作使用同一选择规则；缺工具时行动进度保持 0，不产出也不扣工具，修复后的下一次推进自动继续。`ToolDurabilityEngineTest` 覆盖采集磨损/损坏停止、等待后修理、切换行动不退款、制作先于采集争用工具及含采集工具的分块等价。
 
 该算法按“完成的周期数”工作。当前规模的挂机上限是 8 小时、设备最多 12 台、周期最短 2 秒，一次补齐最多产生数万级事件，足够轻量。若后续开放更多设备或更长离线时长，可在不改变 `GameService` 契约的前提下把循环替换为按资源瓶颈跳转的实现。
 
@@ -429,6 +434,7 @@ return ContentCatalog.from("steam-age/1+electric-age/1",
 | POST | `/api/commands/select-action` | `{"actionId":"gather_wood"}` | 选中行动；若与当前相同则不重置进度 |
 | POST | `/api/commands/select-crafting` | `{"recipeId":"knap_flint"}` | 选中制作站配方；条件检查通过则进入当前制作任务，切换会重置制作进度 |
 | POST | `/api/commands/stop-crafting` | 无（或 `{}`） | 停止当前制作任务；当前周期已扣投入不退回 |
+| POST | `/api/commands/repair-tool` | `{"toolId":"flint_axe"}` | 按 `ToolDef.repairCost` 扣资源并把已拥有且未满的工具修到满耐久 |
 | POST | `/api/commands/build` | `{"buildingId":"kiln"}` | 扣料并追加新实例（如 `kiln#1`），默认选中当前最先解锁的可用配方 |
 | POST | `/api/commands/set-recipe` | `{"machineId":"smelter#1","recipeId":"smelt_tin"}` | 换配方；重置实例进度并放弃已扣投入 |
 | POST | `/api/commands/set-enabled` | `{"machineId":"kiln#1","enabled":false}` | 暂停/继续；保留当前周期进度与已扣投入 |
@@ -445,10 +451,10 @@ return ContentCatalog.from("steam-age/1+electric-age/1",
 
 | 错误码 | HTTP | 触发 |
 |---|---:|---|
-| `NOT_FOUND` | 404 | 行动/设备/配方/实例/里程碑不存在 |
-| `LOCKED` | 409 | 内容在当前时代尚未解锁 |
+| `NOT_FOUND` | 404 | 行动/设备/配方/实例/里程碑/工具不存在，或尚未拥有要修理的工具 |
+| `LOCKED` | 409 | 内容在当前时代尚未解锁，或制作站所需建筑未建成 |
 | `LIMIT_REACHED` | 409 | 设备数量已达 `maxCount` |
-| `INSUFFICIENT_RESOURCES` | 409 | 建造材料不足（消息列出每种缺口） |
+| `INSUFFICIENT_RESOURCES` | 409 | 建造或工具修理的材料不足（消息列出每种缺口） |
 | `NOT_READY` | 409 | 里程碑未完成（消息列出未满足条件及当前值） |
 | `ALREADY_CLAIMED` | 409 | 里程碑已领取 |
 | `INVALID_REQUEST` | 400 | 字段为空、请求体不是有效 JSON 等 |
@@ -570,18 +576,19 @@ return ContentCatalog.from("steam-age/1+electric-age/1",
 
 ### 12.1 自动化测试（随 `mvn test` 运行）
 
-共 **35** 个 JUnit 5 测试：
+共 **43** 个 JUnit 5 测试：
 
 | 测试类 | 数量 | 覆盖内容 |
 |---|---:|---|
 | `ContentCatalogTest` | 3 | 内置内容包时代/数量完整性；无效引用一次性汇总报错；重复 ID 拒绝 |
-| `ContentModelSkeletonTest` | 3 | 工具/制作站/制作配方/蓝图定义通过目录校验；内置目录对应列表为空；无效骨架定义汇总报错 |
+| `ContentModelSkeletonTest` | 3 | 工具（含修理成本）/采集工具要求/制作站/制作配方/蓝图定义通过目录校验；内置目录对应列表为空；无效骨架定义汇总报错 |
 | `FutureAgeExtensionTest` | 1 | 不改引擎追加新内容包：新年龄、新设备/配方/资源、里程碑推进和产出 |
 | `CraftingEngineTest` | 8 | 制作任务循环与多输出；工具等级/耐久/ID 选择与损坏；缺料/缺工具不扣料；制作站解锁；切换/停止；制作优先于设备；含制作的分块等价；制作状态/工具校验 |
+| `ToolDurabilityEngineTest` | 7 | 采集按周期磨损工具/全部损坏后停止；等待后修理恢复且满耐久无操作；修理归属与资源校验；周期中修理不重置进度且不重复扣耐久；切换行动不退款；制作先于采集争用同一把工具；含采集工具的分块等价 |
 | `GameEngineTest` | 10 | 新档初始态；采集挂机与切换；设备扣料/待机；暂停保留与恢复；换配方重置；成本/上限/解锁校验；600 秒一次推进 vs 600 次分块完全一致；青铜与蒸汽里程碑；库存饱和 |
-| `GameApiTest` | 1 | Spring 上下文启动；目录包含条件类型与新数组；schema 2、状态新字段与新命令；材料不足、锁定、缺字段、未知对象的 HTTP 状态码与错误码；首页 HTML 可达 |
+| `GameApiTest` | 1 | Spring 上下文启动；目录包含条件类型与新数组；schema 2、状态新字段与新命令（含修理未知工具）；材料不足、锁定、缺字段、未知对象的 HTTP 状态码与错误码；首页 HTML 可达 |
 | `GameServiceTest` | 7 | 选择行动持久化与重载；10 分钟 / 10 小时离线报告与 8 小时封顶；20 小时停机后的重启结算；自动存档不推进时间；空转新档不弹空离线报告；启动时迁移 v1 存档；坏档 JSON 隔离 |
-| `SaveMigrationTest` | 2 | v1 旧信封迁移为当前 schema 并补齐制作/工具空字段、v2 roundtrip；不支持的 schema 版本被拒绝 |
+| `SaveMigrationTest` | 3 | v1 旧信封迁移为当前 schema 并补齐制作/工具空字段、v2 空状态与带工具耐久 roundtrip；不支持的 schema 版本被拒绝 |
 
 测试全部通过，构建命令：`mvn test`（`mvn clean package` 会同时重新运行它们并产出可执行 jar）。
 
@@ -592,6 +599,7 @@ return ContentCatalog.from("steam-age/1+electric-age/1",
 - 1440×900：初始行动页、选中伐木后库存/进度更新、工坊折叠区、玩法说明、时代页、配方切换确认弹窗、取消后表单回到原配方且服务端未改变、暂停/继续水井、领取终章里程碑、离线报告（9 小时 → 8 小时 + 1 小时跳过提示）、确认后弹窗关闭。
 - 1024×768：确认视觉切换到“左侧导航 + 主区 + 下方两列右栏”的较窄桌面布局；行动页、工坊页与时代页均可正常操作且无横向溢出。
 - S1.2：内置目录下导航仍为三项，直接访问 `#crafting` 回退到采集页；用仅存在于临时浏览器路由中的含制作配方目录验证“手工制作”页的工具要求/已有工具高亮、开始、切换确认、停止确认、进度更新与数字键切页；真实内置内容与存档不受 fixture 影响。
+- S1.3：在含工具/采集要求的临时路由目录中验证：无可用斧时活跃行动显示“等待工具”并不动进度；制作页「随身工具」显示损坏、耐久 0/2 与“原木×1”修理成本；点击修理后资源从 2 变 1、耐久 2/2、工具状态恢复、采集工具要求由红转绿；内置目录导航与内容仍保持三项/无工具区。
 - 手机/平板视口（例如 390×844）不在支持范围，不作为验收项。
 - 检查期间浏览器控制台无错误（`0` 个 `pageerror` / `console.error`）。
 
@@ -603,7 +611,7 @@ return ContentCatalog.from("steam-age/1+electric-age/1",
 
 1. **只有共享库存**。设备没有独立输入/输出仓，也不能指定“先把原料给哪台”；争用按实例顺序贪心。这简化了物流，却限制了真实工厂的分流策略，下一阶段最值得升级。
 2. **蒸汽只是普通物品**。没有压力、管网、温度或流体守恒的空间维度；锅炉和锻锤通过同一库存竞争。这足以验证蒸汽时代的资源链，但不等同于 GTNH 的完整蒸汽机械体系。
-3. **手工行动无技能/工具/随机性，石器内容尚未接入**。行动仍是固定周期固定产出；制作任务、工具条件和耐久字段已经可用，但内置内容包尚无正式制作配方与工具来源。若要做“梅尔沃式技能等级”或完整工具链，需要后续内容与 S1.3 的耐久/修理规则。
+3. **手工行动无技能/随机性，石器内容尚未接入**。行动仍是固定周期固定产出；制作任务、工具要求、采集磨损/损坏等待与修理引擎已经可用，但内置内容包尚无正式配方与工具来源。若要做“梅尔沃式技能等级”或完整工具链，需要后续内容接入。
 4. **单存档且无导入导出**。玩家想保留多个世界只能手工复制文件。写盘失败时的错误提示清楚，但没有自动重试队列。
 5. **存档迁移只覆盖 v1→v2**。未知版本仍隔离；后续每次 schema 升级（例如 W1.3 的 v3）都必须新增显式迁移、链式升级与回归测试，不能只改版本号。
 6. **数值是原型**。周期和成本用于验证“多层套娃有没有形成决策”，没有经过长时间统计调优；某一配方或设备可能偏强/偏慢。

@@ -338,6 +338,7 @@ public final class ContentCatalog {
                 if (tool.maxDurability() <= 0) {
                     problems.add("工具 " + tool.id() + " 的 maxDurability 必须大于 0");
                 }
+                validateAmounts(problems, resources, "工具 " + tool.id(), "repairCost", tool.repairCost(), true);
             }
 
             Map<String, Integer> earliestProductionOrder = new LinkedHashMap<>();
@@ -348,6 +349,7 @@ public final class ContentCatalog {
                     problems.add("行动 " + action.id() + " 的 durationMillis 必须大于 0");
                 }
                 validateAmounts(problems, resources, "行动 " + action.id(), "outputs", action.outputs(), false);
+                validateToolRequirements(problems, tools, "行动 " + action.id(), action.toolRequirements());
                 noteProduction(action.requiredAge(), action.outputs(), orderById, earliestProductionOrder);
             }
 

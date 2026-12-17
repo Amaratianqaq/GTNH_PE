@@ -122,6 +122,10 @@ public class GameService {
         return applyCommand(engine::stopCrafting);
     }
 
+    public synchronized StateResponse repairTool(String toolId) {
+        return applyCommand(current -> engine.repairTool(current, toolId));
+    }
+
     public synchronized StateResponse build(String buildingId) {
         return applyCommand(current -> engine.build(current, buildingId));
     }

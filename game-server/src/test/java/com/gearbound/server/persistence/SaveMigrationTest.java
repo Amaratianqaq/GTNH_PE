@@ -2,6 +2,7 @@ package com.gearbound.server.persistence;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gearbound.core.content.ContentCatalog;
+import com.gearbound.core.model.GameState;
 import com.gearbound.core.save.SaveStateValidator;
 import com.gearbound.server.config.GameProperties;
 import org.junit.jupiter.api.Test;
@@ -80,5 +81,32 @@ class SaveMigrationTest {
 
         SaveLoadException error = assertThrows(SaveLoadException.class, repository::load);
         assertTrue(error.getMessage().contains("不支持的存档 schemaVersion=99"));
+    }
+
+    @Test
+    void v2SaveWithToolDurabilityRoundTripsWithoutLosingFields() throws IOException {
+        Path savePath = tempDir.resolve("tools-save.json");
+        GameState state = new GameState(
+                "frontier",
+                "gather_wood",
+                500,
+                Map.of("wood", 3L),
+                Map.of("wood", 5L),
+                List.of(),
+                Set.of(),
+                null,
+                0,
+                Map.of("flint_axe", 1L)
+        );
+        SaveGame save = new SaveGame(2, "steam-age/1", 1_700_000_000_000L, state);
+        GameProperties properties = new GameProperties(savePath.toString(), 1_000, 28_800, 30, 15_000);
+        JsonFileSaveRepository repository = new JsonFileSaveRepository(objectMapper, properties);
+
+        repository.save(save);
+        SaveGame loaded = repository.load().orElseThrow();
+
+        assertEquals(save, loaded);
+        assertEquals(1L, loaded.state().toolDurability().get("flint_axe"));
+        assertEquals(500, loaded.state().actionProgressMillis());
     }
 }

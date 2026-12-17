@@ -86,6 +86,11 @@ class GameApiTest {
         assertEquals(HttpStatus.OK, stopCraft.getStatusCode());
         assertTrue(objectMapper.readTree(stopCraft.getBody()).path("activeCraftingId").isNull());
 
+        ResponseEntity<String> repairUnknown = rest.postForEntity("/api/commands/repair-tool",
+                Map.of("toolId", "not_a_tool"), String.class);
+        assertEquals(HttpStatus.NOT_FOUND, repairUnknown.getStatusCode());
+        assertEquals("NOT_FOUND", objectMapper.readTree(repairUnknown.getBody()).path("code").asText());
+
         ResponseEntity<String> poor = rest.postForEntity("/api/commands/build",
                 Map.of("buildingId", "kiln"), String.class);
         assertEquals(HttpStatus.CONFLICT, poor.getStatusCode());

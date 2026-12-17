@@ -48,6 +48,11 @@ public class GameController {
         return gameService.stopCrafting();
     }
 
+    @PostMapping("/commands/repair-tool")
+    public StateResponse repairTool(@RequestBody RepairToolRequest request) {
+        return gameService.repairTool(requireText(request.toolId(), "toolId"));
+    }
+
     @PostMapping("/commands/build")
     public StateResponse build(@RequestBody BuildRequest request) {
         return gameService.build(requireText(request.buildingId(), "buildingId"));
@@ -90,6 +95,9 @@ public class GameController {
     }
 
     public record SelectCraftingRequest(String recipeId) {
+    }
+
+    public record RepairToolRequest(String toolId) {
     }
 
     public record BuildRequest(String buildingId) {

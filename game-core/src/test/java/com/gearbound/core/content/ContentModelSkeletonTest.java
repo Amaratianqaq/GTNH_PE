@@ -32,6 +32,9 @@ class ContentModelSkeletonTest {
         builder.craftingRecipe(new CraftingRecipeDef("test_tool_recipe", "workbench", "测试配方",
                 "需要燧石级镐的制作。", "frontier", 2_000,
                 Map.of("wood", 1), Map.of("stone", 1), List.of(new ToolRequirement("pickaxe", 2))));
+        builder.action(new GatherActionDef("test_tool_gather", "测试工具采集", "⛏️",
+                "需要燧石级镐的采集行动。", "frontier", 1_500,
+                Map.of("stone", 1), List.of(new ToolRequirement("pickaxe", 2))));
         builder.structureBlueprint(new StructureBlueprintDef("test_oven_blueprint", "测试焦炉蓝图", "🏭",
                 "仅供内容模型测试。", "frontier", 3, 3,
                 List.of("B B C", "B . B", "B B B"),
@@ -54,6 +57,8 @@ class ContentModelSkeletonTest {
                 catalog.craftingRecipesForStation("hands").stream().map(CraftingRecipeDef::id).toList());
         assertEquals(List.of(new ToolRequirement("pickaxe", 2)),
                 catalog.findCraftingRecipe("test_tool_recipe").orElseThrow().toolRequirements());
+        assertEquals(List.of(new ToolRequirement("pickaxe", 2)),
+                catalog.findAction("test_tool_gather").orElseThrow().toolRequirements());
         assertEquals(3, catalog.findStructureBlueprint("test_oven_blueprint").orElseThrow().width());
         assertEquals("test_oven_blueprint", catalog.findBuilding("test_oven").orElseThrow().blueprintId());
         assertNull(catalog.findBuilding("kiln").orElseThrow().blueprintId());
@@ -76,6 +81,11 @@ class ContentModelSkeletonTest {
         ContentCatalog.Builder builder = ContentCatalog.builder("broken-skeleton/test");
         builder.add(new SteamAgeContentPack());
         builder.tool(new ToolDef("bad_tool", "坏工具", "🔧", "测试错误。", "pickaxe", 0, 0));
+        builder.tool(new ToolDef("bad_tool_cost", "坏修理成本工具", "🔧", "测试错误。",
+                "pickaxe", 1, 1, Map.of("missing_repair", 1)));
+        builder.action(new GatherActionDef("bad_tool_action", "坏工具行动", "⛏️",
+                "测试错误。", "frontier", 1_000, Map.of("stone", 1),
+                List.of(new ToolRequirement("no_such_family", 1))));
         builder.craftingStation(new CraftingStationDef("bad_station", "坏制作站", "🛠️",
                 "引用不存在的建筑。", "frontier", "not_a_building"));
         builder.building(new BuildingDef("bad_oven", "坏烤箱", "🏭", "引用不存在的蓝图。",
@@ -95,6 +105,8 @@ class ContentModelSkeletonTest {
 
         assertTrue(message.contains("tier 必须大于 0"));
         assertTrue(message.contains("maxDurability 必须大于 0"));
+        assertTrue(message.contains("repairCost 引用了未知资源：missing_repair"));
+        assertTrue(message.contains("工具要求 no_such_family"));
         assertTrue(message.contains("引用了未知建筑：not_a_building"));
         assertTrue(message.contains("引用了未知结构蓝图：missing_blueprint"));
         assertTrue(message.contains("控制器坐标超出蓝图范围"));

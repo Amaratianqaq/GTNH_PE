@@ -88,6 +88,34 @@ public final class GameEngine {
         return withCrafting(state, null, 0);
     }
 
+    /**
+     * 把已拥有且未满耐久的工具一次修到满耐久，消耗 ToolDef.repairCost 中的资源。
+     * 修理不占用制作任务槽，也不改变正在进行的采集/制作周期。
+     */
+    public GameState repairTool(GameState state, String toolId) {
+        ToolDef tool = requireTool(toolId);
+        Long durability = state.toolDurability().get(toolId);
+        if (durability == null) {
+            throw new GameCommandException(GameCommandException.Code.NOT_FOUND,
+                    "尚未拥有工具：" + toolId);
+        }
+        if (durability >= tool.maxDurability()) {
+            return state;
+        }
+        List<String> shortages = shortages(state.resources(), tool.repairCost());
+        if (!shortages.isEmpty()) {
+            throw new GameCommandException(GameCommandException.Code.INSUFFICIENT_RESOURCES,
+                    "修理「" + tool.name() + "」的材料不足：" + String.join("、", shortages));
+        }
+        Map<String, Long> resources = new LinkedHashMap<>(state.resources());
+        consume(resources, tool.repairCost());
+        Map<String, Long> tools = new LinkedHashMap<>(state.toolDurability());
+        tools.put(toolId, (long) tool.maxDurability());
+        return new GameState(state.ageId(), state.activeActionId(), state.actionProgressMillis(),
+                resources, state.lifetimeProduced(), state.machines(), state.claimedMilestones(),
+                state.activeCraftingId(), state.craftingProgressMillis(), tools);
+    }
+
     public GameState build(GameState state, String buildingId) {
         BuildingDef building = requireBuilding(buildingId);
         requireUnlocked(building.requiredAge(), state.ageId(), "设备「" + building.name() + "」");
@@ -169,7 +197,7 @@ public final class GameEngine {
 
     /**
      * 推进模拟时间。相同初始状态下，一次推进 T 毫秒与任意分块累计推进 T 毫秒结果一致。
-     * 玩家选定的制作任务优先于自动设备消耗同一份共享原料。
+     * 同一时刻的工具/共享原料优先级为：制作任务 → 当前采集行动的工具 → 自动设备。
      */
     public AdvanceOutcome advance(GameState state, long elapsedMillis) {
         Objects.requireNonNull(state, "state");
@@ -217,9 +245,13 @@ public final class GameEngine {
             if (crafting != null && craftingProgress == 0) {
                 craftingCycleActive = startCraftingIfPossible(crafting, stock, tools);
             }
+            boolean actionCycleActive = actionProgress > 0;
+            if (action != null && actionProgress == 0) {
+                actionCycleActive = startGatherActionIfPossible(action, tools);
+            }
             startEligibleMachines(machines, stock);
             long untilNext = Long.MAX_VALUE;
-            if (action != null) {
+            if (action != null && actionCycleActive) {
                 long left = action.durationMillis() - actionProgress;
                 if (left <= 0) {
                     throw new IllegalStateException("行动进度超过当前周期：" + action.id());
@@ -247,7 +279,7 @@ public final class GameEngine {
             }
 
             long delta = Math.min(untilNext, remaining);
-            if (action != null) {
+            if (action != null && actionCycleActive) {
                 actionProgress += delta;
             }
             if (crafting != null && craftingCycleActive) {
@@ -263,7 +295,7 @@ public final class GameEngine {
             if (delta < untilNext) {
                 break;
             }
-            if (action != null && actionProgress == action.durationMillis()) {
+            if (action != null && actionCycleActive && actionProgress == action.durationMillis()) {
                 produce(action.outputs(), stock, lifetime, gained);
                 actionProgress = 0;
             }
@@ -366,6 +398,21 @@ public final class GameEngine {
                 machine.progress = 0;
             }
         }
+    }
+
+    private boolean startGatherActionIfPossible(GatherActionDef action, Map<String, Long> tools) {
+        List<ToolRequirement> requirements = action.toolRequirements();
+        if (requirements == null || requirements.isEmpty()) {
+            return true;
+        }
+        List<String> selectedTools = chooseToolIds(tools, requirements);
+        if (selectedTools == null) {
+            return false;
+        }
+        for (String toolId : selectedTools) {
+            tools.put(toolId, tools.get(toolId) - 1L);
+        }
+        return true;
     }
 
     private boolean startCraftingIfPossible(
@@ -509,6 +556,15 @@ public final class GameEngine {
                     "制作配方不存在：" + recipeId);
         }
         return recipe;
+    }
+
+    private ToolDef requireTool(String toolId) {
+        ToolDef tool = toolId == null ? null : toolsById.get(toolId);
+        if (tool == null) {
+            throw new GameCommandException(GameCommandException.Code.NOT_FOUND,
+                    "工具不存在：" + toolId);
+        }
+        return tool;
     }
 
     private CraftingStationDef requireCraftingStation(String stationId) {
