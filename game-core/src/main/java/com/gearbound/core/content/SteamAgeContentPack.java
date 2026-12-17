@@ -29,9 +29,9 @@ public final class SteamAgeContentPack implements ContentPack {
 
     private static void registerAges(ContentCatalog.Builder b) {
         b.age(new AgeDef(0, "frontier", "荒野手作", "🏕️",
-                "以双手换取第一把炭火，把零散的矿石炼成可以使用的金属。"));
+                "从原木与沙砾起步：打制工具、烧砖点炉、干馏勘探，并在冶炼炉中铸出第一炉青铜。"));
         b.age(new AgeDef(1, "bronze", "青铜时代", "⚒️",
-                "青铜零件让生产第一次成为机器的事。向更深处的铁与蒸汽进发。"));
+                "青铜铸出第一批金属件，铁制工具让板材、棒材与零件不再只靠双手。向铁与蒸汽进发。"));
         b.age(new AgeDef(2, "steam", "蒸汽时代", "🚂",
                 "锅炉吐出的白汽推动新机器。当前版本的目标时代，也是后续阶段的起点。"));
     }
@@ -159,14 +159,14 @@ public final class SteamAgeContentPack implements ContentPack {
                 "3×3 基准冶炼炉的抽象设备入口。每份熔岩支持一次熔化或合金：铜锡矿石不翻倍，3 份熔融铜 + 1 份熔融锡 → 4 份熔融青铜，再用锭模或铸件模浇铸；蓝图元数据已备，真实多方块摆放校验尚未开放。",
                 "frontier", 1, counts("brick", 8, "fire_brick", 4, "copper_ingot", 2), "smeltery_blueprint"));
         b.building(new BuildingDef("kiln", "炭窑", "🔥",
-                "把原木闷烧成木炭。第一批炉火从这里开始。",
-                "frontier", 2, counts("stone", 12, "wood", 8)));
+                "旧线：把原木闷烧成木炭；新主线可用焦炉干馏替代。",
+                "frontier", 2, counts("stone", 12, "wood", 8), null, true));
         b.building(new BuildingDef("smelter", "粗炼炉", "🏭",
-                "以木炭为燃料，冶炼铜、锡、铁，并熔合青铜。",
-                "frontier", 2, counts("stone", 24, "wood", 12, "charcoal", 4)));
+                "旧线：以木炭为燃料冶炼铜、锡、铁并熔合青铜；新主线请用熔炉与冶炼炉。",
+                "frontier", 2, counts("stone", 24, "wood", 12, "charcoal", 4), null, true));
         b.building(new BuildingDef("workshop", "青铜工坊", "⚒️",
-                "把金属锭加工成板材、齿轮与管道；建成它即可确认进入青铜时代。",
-                "frontier", 2, counts("bronze_ingot", 8, "stone", 16, "wood", 8)));
+                "旧线：把金属锭加工成板材、齿轮与管道。为旧存档保留的简化产线，不再作为进入青铜时代的要求。",
+                "frontier", 2, counts("bronze_ingot", 8, "stone", 16, "wood", 8), null, true));
         b.building(new BuildingDef("water_well", "手压水井", "💧",
                 "不需要人工照看，持续抽出清水。",
                 "frontier", 1, counts("stone", 10, "wood", 6)));
@@ -282,10 +282,11 @@ public final class SteamAgeContentPack implements ContentPack {
     }
 
     private static void registerMilestones(ContentCatalog.Builder b) {
-        b.milestone(new MilestoneDef("bronze_age", "翻开青铜篇", "🥉",
-                "建起第一座青铜工坊，让金属加工不再只靠双手。",
+        b.milestone(new MilestoneDef("bronze_age", "铸出第一炉青铜", "🥉",
+                "建起冶炼炉并铸出四块青铜锭，完成荒野手作的收束，翻开青铜篇。",
                 "frontier", "bronze",
-                List.of(new Requirement.BuildingCount("workshop", 1))));
+                List.of(new Requirement.BuildingCount("smeltery", 1),
+                        new Requirement.LifetimeProduced("bronze_ingot", 4))));
         b.milestone(new MilestoneDef("steam_age", "点燃蒸汽篇", "🚂",
                 "组装第一台蒸汽机，正式跨入蒸汽时代。",
                 "bronze", "steam",

@@ -594,7 +594,7 @@ function actionsView() {
     ${oreSitesHtml()}
     <div class="tip-strip">
         <span class="tip-mark">提示</span>
-        <p>先选「伐木」「挖取沙砾」，到<button class="inline-link" type="button" data-tab="crafting">手工制作</button>劈木板、削木棍、打制燧石；再到<button class="inline-link" type="button" data-tab="workshop">工坊产线</button>建工作台，做第一把斧或镐。工具会解锁更快的手工行动；再挖取黏土、取沙，用石块+黏土建熔炉、石块+燧石做研钵，木火能炼铜锡、烧砖，最后生炭窑。</p>
+        <p>先选「伐木」「挖取沙砾」，到<button class="inline-link" type="button" data-tab="crafting">手工制作</button>劈木板、削木棍、打制燧石；再到<button class="inline-link" type="button" data-tab="workshop">工坊产线</button>建工作台，做第一把斧或镐。工具会解锁更快的手工行动；再用熔炉、研钵、焦炉、勘探与铁工具备齐材料，在冶炼炉中铸出 4 块青铜锭，领取里程碑进入青铜时代。</p>
     </div>`;
     return html;
 }
@@ -643,7 +643,7 @@ function onboardingHtml() {
         <ol class="onboarding-steps">
             <li><span class="step-number">01</span><div><strong>选择采集行动</strong><span>先采原木与沙砾：原木劈成木板，沙砾凑三份打制燧石。</span></div></li>
             <li><span class="step-number">02</span><div><strong>搭起工作台与第一把工具</strong><span>在「手工制作」备好木板、木棍与燧石，到「工坊产线」建工作台，再制作木斧或燧石斧。</span></div></li>
-            <li><span class="step-number">03</span><div><strong>让工具、炉火与研钵提速</strong><span>工具提速采集；用石块+黏土建熔炉，石块+燧石做研钵（2 沙砾 → 1 燧石）。木火能炼铜锡、烧砖与焦炉砖，之后建炭窑翻开青铜与蒸汽篇。</span></div></li>
+            <li><span class="step-number">03</span><div><strong>走向青铜收束</strong><span>用工具提速采集，砌熔炉与研钵，烧砖搭焦炉并干馏木炭/杂酚油；备好熔岩、铜锡矿石与铁工具，在冶炼炉里合金出 4 份熔融青铜并浇铸成 4 块青铜锭，即可领取「铸出第一炉青铜」进入青铜时代。</span></div></li>
         </ol>
     </section>`;
 }
@@ -722,9 +722,17 @@ function workshopView() {
                 <div class="future-building-list">${lockedBuildings.map(buildingCardHtml).join('')}</div>
             </details>`
         : '';
+    const legacyBuildings = buildings.filter((building) => building.legacy);
+    const legacyNote = legacyBuildings.length
+        ? `<div class="hint-strip legacy-note">
+            <span class="hint-mark">旧线</span>
+            <p>标着「旧线」的${legacyBuildings.map((building) => `「${esc(building.name)}」`).join('')}是为旧存档保留的简化产线，不再计入青铜收束；新主线请走熔炉、焦炉、勘探、铁制工具与冶炼炉。</p>
+        </div>`
+        : '';
     return viewHead('机器接替双手', '工坊产线',
         '建好的设备按已选配方自动循环。原料不足时它只会待机，不会消耗不存在的材料。',
         '已解锁设备', String(unlockedBuildings.length), ` / ${buildings.length}`)
+        + legacyNote
         + `<div class="section-bar">
             <h3>生产设备</h3>
             <span>${app.state.machines.length} 台已建成 · 最多可建 ${buildings.reduce((sum, building) => sum + building.maxCount, 0)} 台</span>
@@ -779,6 +787,7 @@ function buildingCardHtml(building) {
                     ${!hasRecipes && !isCraftingStationBuilding ? '<span class="tag tag-milestone">时代建筑</span>' : ''}
                     ${isCraftingStationBuilding ? '<span class="tag">制作站</span>' : ''}
                     ${blueprint ? `<span class="tag" title="${esc(blueprint.description)}">蓝图 ${blueprint.width}×${blueprint.height}</span>` : ''}
+                    ${building.legacy ? '<span class="tag tag-legacy">旧线</span>' : ''}
                     ${!unlocked ? '<span class="tag">未解锁</span>' : ''}
                 </div>
                 <p class="building-desc">${esc(building.description)}</p>
@@ -1531,7 +1540,7 @@ function helpModalHtml() {
             <div class="help-grid">
                 <article><span class="help-number">01</span><h3>采集、打制与工具</h3><p>伐木、挖取沙砾、取沙、挖黏土、采石、拾矿会自动循环；同一时间只进行一项。在「手工制作」把三捧沙砾打成一块燧石，原木劈成木板、木棍；工具在采集/制作周期开始时扣耐久，损坏后可以修理。研钵把沙砾出燧石提升到 2:1；熔炉用木材作燃料，炼铜锡、烧砖与焦炉砖。焦炉砖可搭焦炉，干馏木炭并收集杂酚油、炼焦煤；杂酚油加木棍与纤维可扎火把。铜锭、燧石、木板与木棍还能做矿物探测器，缩短铜锡小矿/矿脉的采集周期。</p></article>
                 <article><span class="help-number">02</span><h3>建工作台与设备，选择配方</h3><p>在工坊建工作台，解锁木制/燧石工具与更快的劈板配方；设备从共享材料库扣输入，完成周期后入库输出，原料不足就待机，可暂停、继续或多台并行。冶炼炉以熔岩为燃料：矿石一份熔成一份熔融金属（不翻倍），3 熔融铜 + 1 熔融锡合金成 4 熔融青铜，再倒入模具浇铸；黏土锭模一次性消耗，石质锭模需持有但不消耗。进入青铜时代后，可在工作台用铁锭制作铁锤/铁锉/铁锯/铁螺丝刀/铁扳手/铁剪；它们分别作为锤锻铁板、锉制铁棒、锯制铁齿轮、攻制铁螺丝、组装铁框架、剪制铁丝的工具条件，每次使用消耗 1 点耐久。</p></article>
-                <article><span class="help-number">03</span><h3>领取里程碑，进入下一时代</h3><p>时代里程碑列出明确的时代推进条件。达成后手动领取，立即解锁新行动、设备和配方。当前内容包从荒野手作推进到蒸汽时代，再到蒸汽核心。</p></article>
+                <article><span class="help-number">03</span><h3>领取里程碑，进入下一时代</h3><p>时代里程碑列出明确的时代推进条件。达成后手动领取，立即解锁新行动、设备和配方。荒野手作的收束条件是建起冶炼炉并累计铸出 4 块青铜锭；旧线的炭窑/粗炼炉/青铜工坊不再计入。当前内容包从荒野手作推进到青铜、蒸汽时代，再到蒸汽核心。</p></article>
                 <article><span class="help-number">04</span><h3>关掉页面也会继续</h3><p>进度按本地服务的最后一次同步向前结算，离线效率 100%，最多计入 ${esc(cap)}。超过上限的时长会跳过，并在回来时明确告诉你。</p></article>
             </div>
             <p class="modal-footnote">快捷操作：按左侧导航的数字键切换页面；每次成功操作后自动存档。原始设计借鉴放置类型与长流程工业游戏的节奏，不使用它们的素材或文本。</p>

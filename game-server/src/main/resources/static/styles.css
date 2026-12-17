@@ -1122,6 +1122,12 @@ a {
     background: rgba(240, 150, 131, 0.07);
 }
 
+.tag-legacy {
+    color: var(--faint);
+    border-style: dashed;
+    background: rgba(160, 180, 190, 0.04);
+}
+
 .yield-row {
     display: flex;
     align-items: center;

@@ -200,17 +200,20 @@ class GameEngineTest {
         GameState rich = TestGameStates.stock(engine.newState(),
                 "bronze_ingot", 40, "stone", 100, "wood", 100,
                 "bronze_plate", 20, "bronze_gear", 20, "bronze_pipe", 20,
-                "charcoal", 20, "copper_ore", 20, "tin_ore", 20, "iron_ore", 20);
+                "charcoal", 20, "copper_ore", 20, "tin_ore", 20, "iron_ore", 20,
+                "brick", 8, "fire_brick", 4, "copper_ingot", 2);
         GameState state = engine.build(rich, "workshop");
+        state = engine.build(state, "smeltery");
+        GameState beforeBronze = state;
 
         GameCommandException lockedSteam = assertThrows(GameCommandException.class,
-                () -> engine.claimMilestone(state, "steam_age"));
+                () -> engine.claimMilestone(beforeBronze, "steam_age"));
         assertEquals(GameCommandException.Code.LOCKED, lockedSteam.code());
 
-        GameState bronze = engine.claimMilestone(state, "bronze_age");
+        GameState bronze = engine.claimMilestone(beforeBronze, "bronze_age");
         assertEquals("bronze", bronze.ageId());
         assertTrue(bronze.claimedMilestones().contains("bronze_age"));
-        assertFalse(engine.availableRecipes(state, "smelter").stream().anyMatch(r -> r.id().equals("smelt_iron")));
+        assertFalse(engine.availableRecipes(beforeBronze, "smelter").stream().anyMatch(r -> r.id().equals("smelt_iron")));
         assertTrue(engine.availableRecipes(bronze, "smelter").stream().anyMatch(r -> r.id().equals("smelt_iron")));
         assertDoesNotThrow(() -> engine.selectAction(bronze, "gather_iron"));
         GameState withBoiler = engine.build(bronze, "steam_boiler");

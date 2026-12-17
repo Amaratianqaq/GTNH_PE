@@ -3,6 +3,7 @@ package com.gearbound.server.persistence;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gearbound.core.content.ContentCatalog;
 import com.gearbound.core.model.GameState;
+import com.gearbound.core.model.MachineState;
 import com.gearbound.core.save.SaveStateValidator;
 import com.gearbound.server.config.GameProperties;
 import org.junit.jupiter.api.Test;
@@ -108,5 +109,43 @@ class SaveMigrationTest {
         assertEquals(save, loaded);
         assertEquals(1L, loaded.state().toolDurability().get("flint_axe"));
         assertEquals(500, loaded.state().actionProgressMillis());
+    }
+
+    @Test
+    void v1SaveWithLegacyLinesAndClaimedBronzeMilestoneStillLoadsAndValidates() throws IOException {
+        Path savePath = tempDir.resolve("legacy-lines-v1.json");
+        List<MachineState> legacyMachines = List.of(
+                new MachineState("kiln#1", "kiln", "charcoal", false, false, 0),
+                new MachineState("smelter#1", "smelter", "smelt_copper", false, false, 0),
+                new MachineState("workshop#1", "workshop", "bronze_plate", false, false, 0)
+        );
+        LegacySaveV1.SaveGame legacy = new LegacySaveV1.SaveGame(
+                1,
+                "steam-age/1",
+                1_700_000_000_000L,
+                new LegacySaveV1.State(
+                        "bronze",
+                        null,
+                        0,
+                        Map.of("bronze_ingot", 3L),
+                        Map.of("bronze_ingot", 10L),
+                        legacyMachines,
+                        Set.of("bronze_age")
+                )
+        );
+        objectMapper.writeValue(savePath.toFile(), legacy);
+        GameProperties properties = new GameProperties(savePath.toString(), 1_000, 28_800, 30, 15_000);
+        JsonFileSaveRepository repository = new JsonFileSaveRepository(objectMapper, properties);
+
+        SaveGame loaded = repository.load().orElseThrow();
+
+        assertEquals("bronze", loaded.state().ageId());
+        assertEquals(3, loaded.state().machines().size());
+        assertEquals("kiln#1", loaded.state().machines().getFirst().id());
+        assertTrue(loaded.state().claimedMilestones().contains("bronze_age"));
+        assertDoesNotThrow(() -> SaveStateValidator.validate(loaded.state(), ContentCatalog.steamAge()));
+
+        repository.save(loaded);
+        assertEquals(loaded, repository.load().orElseThrow());
     }
 }
