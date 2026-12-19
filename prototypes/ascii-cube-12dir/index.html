@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GMNH · 3D ASCII 局部立方体原型 v5（16方位去掉4轴向 = 12向）</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #071014;
+      --panel: #0d1b20;
+      --panel-2: #11262a;
+      --line: #213b3d;
+      --text: #d8e6dc;
+      --muted: #8ea6a4;
+      --accent: #f1c56a;
+      --accent-2: #79d8c2;
+      --danger: #ff8a5c;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--bg); color: var(--text); }
+    body {
+      font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+      min-width: 960px;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 12% 0%, rgba(75, 135, 124, .13), transparent 32rem),
+        linear-gradient(180deg, #081418, #061014 65%);
+    }
+    .top {
+      max-width: 1260px;
+      margin: 0 auto;
+      padding: 34px 28px 18px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .eyebrow {
+      margin: 0 0 8px;
+      color: var(--accent-2);
+      font: 700 12px/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace;
+      letter-spacing: .18em;
+      text-transform: uppercase;
+    }
+    h1 { margin: 0; color: #f4e8c6; font-size: 32px; letter-spacing: .02em; }
+    .lede { max-width: 800px; margin: 10px 0 0; color: var(--muted); line-height: 1.7; font-size: 14px; }
+    .badge {
+      flex: 0 0 auto;
+      padding: 9px 13px;
+      border: 1px dashed #5c6e52;
+      border-radius: 999px;
+      color: var(--accent);
+      font: 600 12px/1.2 ui-monospace, Consolas, monospace;
+      white-space: nowrap;
+    }
+    .layout {
+      max-width: 1260px;
+      margin: 0 auto;
+      padding: 8px 28px 42px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 328px;
+      gap: 20px;
+      align-items: start;
+    }
+    .card {
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: linear-gradient(155deg, rgba(17, 38, 42, .94), rgba(8, 20, 24, .97));
+      box-shadow: 0 18px 40px rgba(0, 0, 0, .22), inset 0 1px rgba(255, 255, 255, .03);
+    }
+    .viewport-card { padding: 16px 16px 12px; min-width: 0; }
+    .viewport-head, .status-line {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      color: var(--muted);
+      font: 12px/1.5 ui-monospace, Consolas, monospace;
+    }
+    .viewport-head { margin: 0 2px 10px; color: var(--accent); font-weight: 700; letter-spacing: .04em; }
+    .viewport-head #view-readout { color: var(--muted); font-weight: 400; letter-spacing: 0; }
+    .compass { margin: 2px 2px 8px; color: var(--accent-2); font: 12px/1.5 ui-monospace, Consolas, monospace; }
+    #cube {
+      display: block;
+      width: 100%;
+      height: auto;
+      border: 1px solid #1c3436;
+      border-radius: 10px;
+      background: #061014;
+      cursor: grab;
+      touch-action: none;
+      image-rendering: auto;
+    }
+    #cube:active { cursor: grabbing; }
+    .hint { margin: 10px 2px 0; color: var(--muted); font: 12px/1.6 ui-monospace, Consolas, monospace; }
+    .side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+    .panel-card { padding: 15px 16px; }
+    .panel-card h2 { margin: 0 0 10px; color: var(--accent); font-size: 14px; letter-spacing: .05em; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button {
+      appearance: none;
+      border: 1px solid #365657;
+      border-radius: 8px;
+      padding: 8px 11px;
+      background: #0b1e21;
+      color: var(--text);
+      font: 600 12px/1.2 ui-monospace, Consolas, monospace;
+      cursor: pointer;
+    }
+    button:hover { border-color: #71b8a2; color: #fff2c5; }
+    button[aria-pressed="true"] { border-color: #b69c5c; color: var(--accent); }
+    label.range { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font: 12px/1.4 ui-monospace, Consolas, monospace; width: 100%; }
+    input[type="range"] { accent-color: var(--accent); width: 100%; }
+    .layer-row { display: flex; align-items: center; gap: 8px; }
+    #layer-value { min-width: 68px; color: var(--accent); font: 700 14px ui-monospace, Consolas, monospace; text-align: center; }
+    .layer-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      margin-top: 12px;
+      border: 1px solid #254245;
+      border-radius: 8px;
+      overflow: hidden;
+      background: #061417;
+      font: 16px/1.6 ui-monospace, Consolas, monospace;
+    }
+    .layer-grid span {
+      display: grid;
+      place-items: center;
+      aspect-ratio: 1.5;
+      border-right: 1px solid rgba(60, 95, 95, .28);
+      border-bottom: 1px solid rgba(60, 95, 95, .28);
+      color: #446367;
+    }
+    .layer-grid span:nth-child(7n) { border-right: 0; }
+    .layer-grid span:nth-last-child(-n+7) { border-bottom: 0; }
+    .layer-grid .is-player { background: var(--accent); color: #151608; font-weight: 900; }
+    .layer-note { margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+    .legend { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 5px 12px; font: 12px/1.5 ui-monospace, Consolas, monospace; color: var(--muted); }
+    .legend li { display: flex; align-items: center; gap: 6px; }
+    .legend b { display: inline-grid; place-items: center; width: 18px; color: var(--c); font-weight: 900; }
+    .metrics { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; color: var(--muted); font: 12px/1.5 ui-monospace, Consolas, monospace; }
+    .metrics dt { color: #688484; }
+    .metrics dd { margin: 0; color: var(--text); }
+    #pick-info { margin: 10px 0 0; min-height: 2.8em; color: var(--accent-2); font: 12px/1.6 ui-monospace, Consolas, monospace; }
+    .foot { max-width: 1260px; margin: -18px auto 28px; padding: 0 28px; color: #557172; font-size: 12px; line-height: 1.7; }
+    @media (max-width: 1080px) {
+      .top { padding: 24px 20px 14px; }
+      .layout { padding: 8px 20px 32px; grid-template-columns: 1fr; }
+      .side { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
+      .foot { padding: 0 20px; }
+    }
+    @media (max-width: 700px) { .side { grid-template-columns: 1fr; } body { min-width: 0; } }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div>
+      <p class="eyebrow">GMNH / direction prototype 05 · 12 off-axis views of 16 + shaded tiles</p>
+      <h1>可旋转 3D ASCII 局部立方体 · 12 个非轴向三面视角</h1>
+      <p class="lede">v5 按主创反馈去掉 3、6、9、12 点（正轴向 0°/90°/180°/270°）——这些角度只能看到平面的网格、没有可辨细节。保留 16 个 22.5° 方位中其余 <strong>12 个</strong>：4 个来自上一版的对称等距三面，另 8 个是<strong>偏斜三面</strong>（一侧宽一侧窄）。12 个视角都同时看到顶面 + 两个侧面，没有两面正面；阴影色阶继续保留。</p>
+    </div>
+    <div class="badge">G5 迭代 05 · 12个非轴向三面 · 阴影色阶</div>
+  </header>
+  <main class="layout">
+    <section class="card viewport-card">
+      <div class="viewport-head">
+        <span>局部立方体 · 3D 可旋转</span>
+        <span id="view-readout">朝向 1/12 · 45° · 等距三面</span>
+      </div>
+      <div id="compass" class="compass">方位：+x ↘　+y ↙　+z ↑　｜ 阴影：顶面亮 · 两侧面一明一暗</div>
+      <canvas id="cube" width="708" height="810" aria-label="7×7×7 ASCII 局部体素的等距可旋转 3D 视图（规则字形贴片）"></canvas>
+      <p class="hint">拖动转向（每 28px 下一非轴向方位）· 单击查看体素 · 双击取其 Z 层 · 方向键转向 · [ / ] 切层 · R 重置 · 空格自动转台</p>
+    </section>
+    <aside class="side">
+      <section class="card panel-card">
+        <h2>镜头</h2>
+        <div class="controls">
+          <button id="reset-view" type="button">重置视角</button>
+          <button id="toggle-auto" type="button" aria-pressed="true">自动旋转：开</button>
+          <button id="turn-left" type="button">↺ 上一角度</button>
+          <button id="turn-right" type="button">↻ 下一角度</button>
+        </div>
+      </section>
+      <section class="card panel-card">
+        <h2>当前主层（2D 编辑视图）</h2>
+        <div class="layer-row">
+          <button id="layer-down" type="button">Z−</button>
+          <span id="layer-value">Z = 3</span>
+          <button id="layer-up" type="button">Z+</button>
+        </div>
+        <div id="layer-grid" class="layer-grid" aria-label="当前 Z 层的 7×7 俯视 ASCII 切片"></div>
+        <p class="layer-note" id="layer-note">上为 y+，右为 x+。当前层可直接编辑；3D 视图用于观察与选层。</p>
+      </section>
+      <section class="card panel-card">
+        <h2>符号与输出</h2>
+        <ul id="legend" class="legend"></ul>
+        <dl class="metrics">
+          <dt>字符网格</dt><dd>59 × 54（12向三面贴片 + 阴影色阶）</dd>
+          <dt>局部半径</dt><dd>r = 3 → 7×7×7 = 343 体素</dd>
+          <dt>帧耗时</dt><dd id="perf-value">—</dd>
+        </dl>
+        <p id="pick-info">单击画面中的一个可见体素，查看其坐标和所属层。</p>
+      </section>
+    </aside>
+  </main>
+  <p class="foot">16 个 22.5° 方位 = 4 个正轴向（去掉，只显示平面网格）+ 4 个对称等距三面 + 8 个偏斜三面。v5 只保留后 12 个；v1–v4 原型均保留作对照。</p>
+  <script src="cube.js"></script>
+</body>
+</html>

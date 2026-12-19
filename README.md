@@ -1,5 +1,7 @@
 # 齿轮长阶 · Gearbound Idle
 
+> **2026-12-19 迁移状态**：GMNH 已启动到独立 **Java 21 + Swing/Java2D** 桌面客户端的迁移，入口见 [gmnh-desktop/README.md](gmnh-desktop/README.md)。本 README 仍描述旧的 Gearbound Idle 网页/Spring 原型，仅作为历史与迁移输入；桌面版不依赖其中任何运行时。
+
 一款以 **Java 21** 为主要开发语言的单机放置工业游戏原型。界面借鉴梅尔沃放置的沉稳面板、技能式导航和低干扰挂机体验；流程借鉴 GTNH 的“多层中间品、套娃式加工、长线推进”，当前内容包的目标是走到 **蒸汽时代**，并为后续时代预留内容扩展接口。
 
 ![v0.2.0 新档行动页](docs/images/overview.png)

@@ -1,0 +1,96 @@
+[
+  {
+    "id": "stone_kiln",
+    "name": "石窑",
+    "description": "3×3×3 石质窑体：底部/顶部为结构层，中间是带空腔和三种功能舱口的炉室。",
+    "pattern": {
+      "layers": [
+        [
+          "SSS",
+          "SSS",
+          "SSS"
+        ],
+        [
+          "SIS",
+          "SAS",
+          "CEO"
+        ],
+        [
+          "SSS",
+          "SSS",
+          "SSS"
+        ]
+      ]
+    },
+    "parts": {
+      "S": {
+        "label": "结构外壳",
+        "role": "structure",
+        "accept": {
+          "blocks": [
+            "stone",
+            "cobblestone",
+            "stone_bricks",
+            "machine_casing"
+          ]
+        }
+      },
+      "C": {
+        "label": "控制器",
+        "role": "controller",
+        "accept": {
+          "blocks": [
+            "stone_kiln_controller"
+          ]
+        }
+      },
+      "I": {
+        "label": "物品输入舱口",
+        "role": "item_input",
+        "accept": {
+          "blocks": [
+            "hatch_item_input"
+          ]
+        }
+      },
+      "O": {
+        "label": "物品输出舱口",
+        "role": "item_output",
+        "accept": {
+          "blocks": [
+            "hatch_item_output"
+          ]
+        }
+      },
+      "E": {
+        "label": "能源输入舱口",
+        "role": "energy_input",
+        "accept": {
+          "blocks": [
+            "hatch_energy_input"
+          ]
+        }
+      },
+      "A": {
+        "label": "内部空腔",
+        "role": "air",
+        "accept": {
+          "blocks": [
+            "air"
+          ]
+        }
+      }
+    },
+    "minimums": {
+      "structure": 18,
+      "item_input": 1,
+      "item_output": 1,
+      "energy_input": 1
+    },
+    "minBlockCounts": {
+      "stone": 4
+    },
+    "rotatable": true,
+    "notes": "控制器在中间层正面左端；四向旋转均可检测。允许 S 位置使用 stone/cobblestone/stone_bricks/machine_casing。"
+  }
+]

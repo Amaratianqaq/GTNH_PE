@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GMNH · 石世界 · 内容注册表与立体预览</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <p class="eyebrow">GMNH / gameplay slice 01 · content registry + stone world</p>
+      <h1>石世界 · 内容注册表与立体预览</h1>
+      <p class="lede">初步可玩纵切：<strong>真等距像素立体主视图</strong>占主要区域，右上角是只读的小型 <strong>ASCII 主屏总览</strong>。按住 WASD 按 220ms/格连续移动（禁止对角穿墙角），<strong>空格跳跃 1 格，脚下失去支撑会受重力下落</strong>；<strong>9 格物品栏 + 27 格背包</strong>可堆叠/选中/移动，左键挖方块拾取对应物品、右键放当前手持物品的方块。点“进入鼠标环视”锁定鼠标后滑动即可环视（无需按键、无边界；Esc 退出）；环视中按住 Alt 显示编辑光标。内容台提供统一的物品表、配方表、多方块结构表与方块库搜索。</p>
+    </div>
+    <div class="badge">v1 · stone/air map · true-iso preview</div>
+  </header>
+
+  <nav class="tabs" aria-label="页面切换">
+    <button type="button" data-tab="game" class="active">游戏</button>
+    <button type="button" data-tab="tables">内容表与注册器</button>
+  </nav>
+
+  <main>
+    <section id="tab-game" class="tab-panel">
+      <section class="card game-stage">
+        <div class="stage-head">
+          <div><span class="kicker">主视图 · 非 ASCII 真等距像素</span><h2>石世界 · 滑动鼠标环视 · 左键挖 / 右键放</h2></div>
+          <span id="preview-yaw" class="mono-readout">yaw 315.0° · 俯角 35.3°</span>
+        </div>
+        <div class="stage-viewport">
+          <canvas id="preview" width="720" height="620" aria-label="主视图：7×7×7 局部方块的真等距像素立体预览，滑动鼠标可环视"></canvas>
+          <div id="look-crosshair" class="look-crosshair" hidden></div>
+          <div id="aim-cursor" class="aim-cursor" hidden></div>
+          <aside class="ascii-overlay" aria-label="右上角小型 ASCII 地图">
+            <div class="overlay-head"><span>ASCII 主屏</span><span>Z=<span id="map-z">4</span></span></div>
+            <canvas id="ascii-map" width="512" height="384" aria-label="石地图的 ASCII 当前层小型只读总览"></canvas>
+            <div class="overlay-actions"><button id="z-down" type="button" title="向下一层">Z−</button><button id="z-up" type="button" title="向上一层">Z+</button></div>
+          </aside>
+          <div class="stage-target" id="preview-target">移动鼠标瞄准一个方块面……</div>
+        </div>
+        <div class="preview-controls">
+          <button id="look-toggle" type="button" aria-pressed="false">进入鼠标环视（锁定鼠标）</button>
+          <button id="preview-left" type="button">↺ yaw −45°</button>
+          <button id="preview-right" type="button">↻ yaw +45°</button>
+          <button id="pitch-down" type="button">俯角 −10°</button>
+          <button id="pitch-up" type="button">俯角 +10°</button>
+          <button id="preview-reset" type="button">重置视角</button>
+          <button id="preview-auto" type="button" aria-pressed="false">自动旋转：关</button>
+        </div>
+        <div id="move-basis" class="line-info">计算预览相对移动方向…</div>
+        <p class="hint">点 <b>“进入鼠标环视”</b> 后鼠标被锁定在主视图：直接滑动即可环视，<b>无需按住任何键、光标不会撞到屏幕边缘</b>（按 Esc 或再点按钮退出）。鼠标<b>向右滑=逆时针，向左滑=顺时针；向上滑=抬头（俯角减小）、向下滑=低头（俯角增大）</b>。环视中<b>按住 Alt</b> 会出现编辑光标：移动它瞄准方块面，<b>左键挖方块并拾取对应物品 · 右键在该面外放当前手持物品的可放置方块</b>；松开 Alt 回到环视。未锁定时也可直接用普通光标悬停/点击方块面编辑；金色描边就是当前目标。按住 WASD 按预览朝向连续移动（220ms/格）；对角移动要求两侧邻格都是空气，不能穿墙角。<b>空格跳跃 1 格；脚下失去支撑会下落</b>。<br>右上角 ASCII 地图是 32×24 只读总览（Z−/Z+ 查看层）；主屏始终是 ASCII，放置/删除在立体视图中完成。</p>
+        <div id="map-info" class="line-info">鼠标悬停 ASCII 总览查看坐标（只读）。</div>
+        <div class="map-controls">
+          <button id="reset-map" type="button">重置地图 &amp; 库存</button>
+          <button id="build-kiln" type="button">在西南方放置测试石窑</button>
+        </div>
+        <div id="game-message" class="message" role="status">初始化完成。</div>
+      </section>
+
+      <section class="card inventory-panel" aria-label="物品栏与背包">
+        <div class="card-head">
+          <div><span class="kicker">物品系统 · 9 格物品栏 + 27 格背包</span><h2>物品栏与背包</h2></div>
+          <span id="hand-readout" class="mono-readout">手持：—</span>
+        </div>
+        <div class="inventory-layout">
+          <div>
+            <div class="inventory-subhead"><b>物品栏</b><span>点击选择手持 · Shift+点击移到背包 · 按 1–9 选择</span></div>
+            <div id="hotbar" class="hotbar-slots" aria-label="物品栏 9 格"></div>
+          </div>
+          <div>
+            <div class="inventory-subhead"><b>背包</b><span>点击有物品的槽整组移到物品栏 · 按 E 开/关</span><button id="toggle-backpack" type="button" aria-pressed="true">收起背包</button></div>
+            <div id="backpack" class="backpack-slots" aria-label="背包 27 格"></div>
+          </div>
+        </div>
+        <p class="hint">右键立体视图中的方块面 = 放置<b>当前手持物品</b>的可放置方块；左键挖掉的方块若在物品表中有对应物品则自动拾取。数量与堆叠上限来自统一物品表；当前初始物品只用于验收物品栏、背包与放置，不是最终经济设定。</p>
+      </section>
+
+      <div class="status-grid">
+        <div class="card stat-card"><span>玩家坐标 / 运动状态</span><strong id="stat-player">—</strong></div>
+        <div class="card stat-card"><span>背包石头总数 <small>item: stone</small></span><strong id="stone-count">—</strong></div>
+        <div class="card stat-card"><span>世界尺寸</span><strong id="stat-world">—</strong></div>
+        <div class="card stat-card"><span>已检测多方块</span><strong id="multiblock-found">—</strong></div>
+      </div>
+    </section>
+
+    <section id="tab-tables" class="tab-panel" hidden>
+      <div class="summary-grid" id="summary-grid"></div>
+
+      <section class="card table-card">
+        <div class="card-head"><div><span class="kicker">开发/内容导航</span><h2>方块库搜索</h2></div><span class="mono-readout" id="block-count"></span></div>
+        <input id="block-search" type="search" placeholder="搜索方块：id、中文名、标签、别名（例：stone / 石头 / hatch energy）" autocomplete="off">
+        <div class="search-layout">
+          <div id="block-search-results" class="search-results"></div>
+          <div id="block-detail" class="block-detail"><p class="muted">输入搜索词，或点击左侧结果。</p></div>
+        </div>
+      </section>
+
+      <section class="card table-card">
+        <div class="card-head"><div><span class="kicker">统一管理 · 物品</span><h2>物品表</h2></div><span class="mono-readout" id="items-count"></span></div>
+        <div class="table-scroll"><table id="items-table"></table></div>
+      </section>
+
+      <section class="card table-card">
+        <div class="card-head"><div><span class="kicker">统一管理 · 配方</span><h2>配方表</h2></div><span class="mono-readout" id="recipes-count"></span></div>
+        <div class="table-scroll"><table id="recipes-table"></table></div>
+      </section>
+
+      <section class="card table-card">
+        <div class="card-head"><div><span class="kicker">开发者注册器 · 结构与舱口</span><h2>多方块结构表</h2></div><span class="mono-readout" id="multiblocks-count"></span></div>
+        <div id="multiblock-list"></div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="foot">GMNH gameplay slice · 数据源：src/blocks.js + src/content-*.js · 运行时注册器/检测器：src/tables.js · 地图：src/world.js · 真等距像素预览：src/preview.js</footer>
+
+  <script src="src/blocks.js"></script>
+  <script src="src/content-items.js"></script>
+  <script src="src/content-recipes.js"></script>
+  <script src="src/content-multiblocks.js"></script>
+<script src="src/tables.js"></script>
+<script src="src/world.js"></script>
+<script src="src/inventory.js"></script>
+<script src="src/preview.js"></script>
+  <script src="src/app.js"></script>
+</body>
+</html>

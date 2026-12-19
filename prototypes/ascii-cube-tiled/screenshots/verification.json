@@ -1,0 +1,159 @@
+{
+  "identity": "gmnh-7x7x7-tiled-v2",
+  "stats": [
+    {
+      "name": "default-45-30",
+      "yaw": 45,
+      "pitch": 30,
+      "distance": 18.5,
+      "hits": 743,
+      "coverage": 0.32919805050952594,
+      "bboxWidth": 41,
+      "bboxHeight": 27,
+      "visibleTypes": [
+        "stone",
+        "leaves",
+        "ladder",
+        "lava",
+        "grass",
+        "trunk",
+        "water",
+        "machine"
+      ]
+    },
+    {
+      "name": "back-135-30",
+      "yaw": 135,
+      "pitch": 30,
+      "distance": 18.5,
+      "hits": 654,
+      "coverage": 0.2897651750110766,
+      "bboxWidth": 39,
+      "bboxHeight": 31,
+      "visibleTypes": [
+        "stone",
+        "leaves",
+        "ladder",
+        "grass",
+        "machine",
+        "lava",
+        "trunk",
+        "water"
+      ]
+    },
+    {
+      "name": "side-225-30",
+      "yaw": 225,
+      "pitch": 30,
+      "distance": 18.5,
+      "hits": 761,
+      "coverage": 0.3371732388125831,
+      "bboxWidth": 41,
+      "bboxHeight": 27,
+      "visibleTypes": [
+        "leaves",
+        "stone",
+        "ladder",
+        "grass",
+        "machine",
+        "trunk",
+        "water",
+        "lava"
+      ]
+    },
+    {
+      "name": "front-315-30",
+      "yaw": 315,
+      "pitch": 30,
+      "distance": 18.5,
+      "hits": 630,
+      "coverage": 0.27913159060700043,
+      "bboxWidth": 39,
+      "bboxHeight": 30,
+      "visibleTypes": [
+        "leaves",
+        "ladder",
+        "stone",
+        "grass",
+        "machine",
+        "lava"
+      ]
+    },
+    {
+      "name": "low-pitch-45-15",
+      "yaw": 45,
+      "pitch": 15,
+      "distance": 18.5,
+      "hits": 734,
+      "coverage": 0.32521045635799734,
+      "bboxWidth": 40,
+      "bboxHeight": 27,
+      "visibleTypes": [
+        "stone",
+        "leaves",
+        "ladder",
+        "trunk",
+        "lava",
+        "grass",
+        "machine",
+        "water"
+      ]
+    },
+    {
+      "name": "high-pitch-45-70",
+      "yaw": 45,
+      "pitch": 70,
+      "distance": 18.5,
+      "hits": 605,
+      "coverage": 0.2680549401860877,
+      "bboxWidth": 42,
+      "bboxHeight": 27,
+      "visibleTypes": [
+        "grass",
+        "lava",
+        "stone",
+        "ladder",
+        "leaves",
+        "water",
+        "machine",
+        "trunk"
+      ]
+    }
+  ],
+  "timings": {
+    "medianMs": 3.399999998509884,
+    "minMs": 2.5,
+    "maxMs": 21.700000001117587
+  },
+  "hitCell": {
+    "x": 29,
+    "y": 21,
+    "h": {
+      "type": "machine",
+      "x": 4,
+      "y": 2,
+      "z": 2,
+      "normal": [
+        0,
+        0,
+        1
+      ],
+      "t": 17.895567514375948
+    }
+  },
+  "clicked": "命中 (x=6, y=3, z=1) · 草地 [.] · 双击把主层切到 Z=1",
+  "layerText": "Z = 2",
+  "overflow1024": false,
+  "errors": [],
+  "screenshots": [
+    "back-135-30.png",
+    "canvas-default.png",
+    "default-45-30.png",
+    "front-315-30.png",
+    "high-pitch-45-70.png",
+    "layout-1024x768.png",
+    "low-pitch-45-15.png",
+    "side-225-30.png",
+    "verification.json"
+  ]
+}

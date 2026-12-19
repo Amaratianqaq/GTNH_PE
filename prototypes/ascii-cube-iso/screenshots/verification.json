@@ -1,0 +1,121 @@
+{
+  "identity": "gmnh-7x7x7-iso-glyph-tiles-v3",
+  "stats": [
+    {
+      "name": "default-orientation-0",
+      "yaw": 0,
+      "pitch": 30,
+      "distance": 18.5,
+      "hits": 1367,
+      "coverage": 0.4290646578782172,
+      "bboxWidth": 57,
+      "bboxHeight": 47,
+      "visibleTypes": [
+        "stone",
+        "grass",
+        "ladder",
+        "lava",
+        "leaves",
+        "machine",
+        "trunk",
+        "water"
+      ]
+    },
+    {
+      "name": "orientation-90",
+      "yaw": 90,
+      "pitch": 30,
+      "distance": 18.5,
+      "hits": 1468,
+      "coverage": 0.46076585059635905,
+      "bboxWidth": 57,
+      "bboxHeight": 38,
+      "visibleTypes": [
+        "stone",
+        "leaves",
+        "grass",
+        "machine",
+        "ladder",
+        "trunk",
+        "water",
+        "lava"
+      ]
+    },
+    {
+      "name": "orientation-180",
+      "yaw": 180,
+      "pitch": 30,
+      "distance": 18.5,
+      "hits": 1332,
+      "coverage": 0.4180790960451977,
+      "bboxWidth": 57,
+      "bboxHeight": 43,
+      "visibleTypes": [
+        "leaves",
+        "stone",
+        "ladder",
+        "trunk",
+        "grass",
+        "water",
+        "machine",
+        "lava"
+      ]
+    },
+    {
+      "name": "orientation-270",
+      "yaw": 270,
+      "pitch": 30,
+      "distance": 18.5,
+      "hits": 1435,
+      "coverage": 0.45040803515379785,
+      "bboxWidth": 57,
+      "bboxHeight": 37,
+      "visibleTypes": [
+        "stone",
+        "leaves",
+        "grass",
+        "ladder",
+        "lava",
+        "trunk",
+        "water",
+        "machine"
+      ]
+    }
+  ],
+  "timings": {
+    "medianMs": 2.299999998882413,
+    "minMs": 1.700000001117587,
+    "maxMs": 26
+  },
+  "hitCell": {
+    "x": 36,
+    "y": 27,
+    "h": {
+      "type": "machine",
+      "x": 4,
+      "y": 2,
+      "z": 2,
+      "normal": [
+        0,
+        0,
+        1
+      ],
+      "t": 9,
+      "face": "top",
+      "glyph": "-"
+    }
+  },
+  "clicked": "命中 (x=4, y=2, z=2) · 机器 [-] · 面=top · 双击把主层切到 Z=2",
+  "layerText": "Z = 3",
+  "overflow1024": false,
+  "errors": [],
+  "screenshots": [
+    "canvas-default.png",
+    "default-orientation-0.png",
+    "layout-1024x768.png",
+    "orientation-180.png",
+    "orientation-270.png",
+    "orientation-90.png",
+    "verification.json"
+  ]
+}

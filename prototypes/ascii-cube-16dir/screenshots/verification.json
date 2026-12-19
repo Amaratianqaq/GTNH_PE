@@ -1,0 +1,373 @@
+{
+  "identity": "gmnh-7x7x7-16dir-allthree-shaded-tiles-v6",
+  "stats": [
+    {
+      "name": "direction-0",
+      "direction": 0,
+      "angle": 45,
+      "style": "S",
+      "hits": 1367,
+      "coverage": 0.4290646578782172,
+      "bboxWidth": 57,
+      "bboxHeight": 47,
+      "visibleTypes": [
+        "stone",
+        "grass",
+        "ladder",
+        "lava",
+        "leaves",
+        "machine",
+        "trunk",
+        "water"
+      ]
+    },
+    {
+      "name": "direction-1",
+      "direction": 1,
+      "angle": 67.5,
+      "style": "B",
+      "hits": 1328,
+      "coverage": 0.41682360326428125,
+      "bboxWidth": 50,
+      "bboxHeight": 47,
+      "visibleTypes": [
+        "stone",
+        "grass",
+        "lava",
+        "ladder",
+        "leaves",
+        "machine",
+        "water",
+        "trunk"
+      ]
+    },
+    {
+      "name": "direction-2",
+      "direction": 2,
+      "angle": 90,
+      "style": "C",
+      "hits": 1387,
+      "coverage": 0.43534212178279974,
+      "bboxWidth": 57,
+      "bboxHeight": 33,
+      "visibleTypes": [
+        "stone",
+        "leaves",
+        "grass",
+        "ladder",
+        "machine",
+        "trunk",
+        "water",
+        "lava"
+      ]
+    },
+    {
+      "name": "direction-3",
+      "direction": 3,
+      "angle": 112.5,
+      "style": "A",
+      "hits": 1403,
+      "coverage": 0.4403640929064658,
+      "bboxWidth": 50,
+      "bboxHeight": 39,
+      "visibleTypes": [
+        "stone",
+        "leaves",
+        "grass",
+        "machine",
+        "ladder",
+        "trunk",
+        "water",
+        "lava"
+      ]
+    },
+    {
+      "name": "direction-4",
+      "direction": 4,
+      "angle": 135,
+      "style": "S",
+      "hits": 1468,
+      "coverage": 0.46076585059635905,
+      "bboxWidth": 57,
+      "bboxHeight": 38,
+      "visibleTypes": [
+        "stone",
+        "leaves",
+        "grass",
+        "machine",
+        "ladder",
+        "trunk",
+        "water",
+        "lava"
+      ]
+    },
+    {
+      "name": "direction-5",
+      "direction": 5,
+      "angle": 157.5,
+      "style": "B",
+      "hits": 1379,
+      "coverage": 0.43283113622096675,
+      "bboxWidth": 50,
+      "bboxHeight": 42,
+      "visibleTypes": [
+        "stone",
+        "grass",
+        "leaves",
+        "machine",
+        "ladder",
+        "water",
+        "trunk",
+        "lava"
+      ]
+    },
+    {
+      "name": "direction-6",
+      "direction": 6,
+      "angle": 180,
+      "style": "C",
+      "hits": 1241,
+      "coverage": 0.38951663527934716,
+      "bboxWidth": 57,
+      "bboxHeight": 37,
+      "visibleTypes": [
+        "leaves",
+        "ladder",
+        "stone",
+        "trunk",
+        "grass",
+        "water",
+        "machine",
+        "lava"
+      ]
+    },
+    {
+      "name": "direction-7",
+      "direction": 7,
+      "angle": 202.5,
+      "style": "A",
+      "hits": 1287,
+      "coverage": 0.403954802259887,
+      "bboxWidth": 50,
+      "bboxHeight": 43,
+      "visibleTypes": [
+        "leaves",
+        "ladder",
+        "grass",
+        "trunk",
+        "stone",
+        "water",
+        "lava",
+        "machine"
+      ]
+    },
+    {
+      "name": "direction-8",
+      "direction": 8,
+      "angle": 225,
+      "style": "S",
+      "hits": 1332,
+      "coverage": 0.4180790960451977,
+      "bboxWidth": 57,
+      "bboxHeight": 43,
+      "visibleTypes": [
+        "leaves",
+        "stone",
+        "ladder",
+        "trunk",
+        "grass",
+        "water",
+        "machine",
+        "lava"
+      ]
+    },
+    {
+      "name": "direction-9",
+      "direction": 9,
+      "angle": 247.5,
+      "style": "B",
+      "hits": 1313,
+      "coverage": 0.41211550533584435,
+      "bboxWidth": 50,
+      "bboxHeight": 43,
+      "visibleTypes": [
+        "leaves",
+        "stone",
+        "ladder",
+        "grass",
+        "machine",
+        "trunk",
+        "water",
+        "lava"
+      ]
+    },
+    {
+      "name": "direction-10",
+      "direction": 10,
+      "angle": 270,
+      "style": "C",
+      "hits": 1313,
+      "coverage": 0.41211550533584435,
+      "bboxWidth": 57,
+      "bboxHeight": 35,
+      "visibleTypes": [
+        "stone",
+        "leaves",
+        "ladder",
+        "lava",
+        "grass",
+        "machine",
+        "trunk",
+        "water"
+      ]
+    },
+    {
+      "name": "direction-11",
+      "direction": 11,
+      "angle": 292.5,
+      "style": "A",
+      "hits": 1353,
+      "coverage": 0.4246704331450094,
+      "bboxWidth": 50,
+      "bboxHeight": 42,
+      "visibleTypes": [
+        "stone",
+        "grass",
+        "lava",
+        "ladder",
+        "leaves",
+        "machine",
+        "trunk",
+        "water"
+      ]
+    },
+    {
+      "name": "direction-12",
+      "direction": 12,
+      "angle": 315,
+      "style": "S",
+      "hits": 1435,
+      "coverage": 0.45040803515379785,
+      "bboxWidth": 57,
+      "bboxHeight": 37,
+      "visibleTypes": [
+        "stone",
+        "leaves",
+        "grass",
+        "ladder",
+        "lava",
+        "trunk",
+        "water",
+        "machine"
+      ]
+    },
+    {
+      "name": "direction-13",
+      "direction": 13,
+      "angle": 337.5,
+      "style": "B",
+      "hits": 1376,
+      "coverage": 0.43188951663527936,
+      "bboxWidth": 50,
+      "bboxHeight": 39,
+      "visibleTypes": [
+        "leaves",
+        "ladder",
+        "grass",
+        "lava",
+        "stone",
+        "trunk",
+        "water",
+        "machine"
+      ]
+    },
+    {
+      "name": "direction-14",
+      "direction": 14,
+      "angle": 0,
+      "style": "C",
+      "hits": 1316,
+      "coverage": 0.4130571249215317,
+      "bboxWidth": 57,
+      "bboxHeight": 40,
+      "visibleTypes": [
+        "stone",
+        "ladder",
+        "grass",
+        "leaves",
+        "machine",
+        "lava",
+        "trunk",
+        "water"
+      ]
+    },
+    {
+      "name": "direction-15",
+      "direction": 15,
+      "angle": 22.5,
+      "style": "A",
+      "hits": 1353,
+      "coverage": 0.4246704331450094,
+      "bboxWidth": 50,
+      "bboxHeight": 47,
+      "visibleTypes": [
+        "stone",
+        "grass",
+        "ladder",
+        "leaves",
+        "machine",
+        "lava",
+        "water",
+        "trunk"
+      ]
+    }
+  ],
+  "timings": {
+    "medianMs": 4.700000002980232,
+    "minMs": 2.800000000745058,
+    "maxMs": 37.5
+  },
+  "hitCell": {
+    "x": 36,
+    "y": 27,
+    "h": {
+      "type": "machine",
+      "x": 4,
+      "y": 2,
+      "z": 2,
+      "normal": [
+        0,
+        0,
+        1
+      ],
+      "t": 44,
+      "face": "top",
+      "glyph": "-"
+    }
+  },
+  "clicked": "命中 (x=4, y=2, z=2) · 机器 [-] · 面=top · 双击把主层切到 Z=2",
+  "layerText": "Z = 3",
+  "overflow1024": false,
+  "errors": [],
+  "screenshots": [
+    "canvas-default.png",
+    "direction-0.png",
+    "direction-1.png",
+    "direction-10.png",
+    "direction-11.png",
+    "direction-12.png",
+    "direction-13.png",
+    "direction-14.png",
+    "direction-15.png",
+    "direction-2.png",
+    "direction-3.png",
+    "direction-4.png",
+    "direction-5.png",
+    "direction-6.png",
+    "direction-7.png",
+    "direction-8.png",
+    "direction-9.png",
+    "layout-1024x768.png",
+    "verification.json"
+  ]
+}

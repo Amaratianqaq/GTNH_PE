@@ -1,0 +1,206 @@
+{
+  "identity": "gmnh-7x7x7-8dir-shaded-glyph-tiles-v4",
+  "stats": [
+    {
+      "name": "direction-0",
+      "direction": 0,
+      "diagonal": true,
+      "yaw": 0,
+      "hits": 1367,
+      "coverage": 0.4290646578782172,
+      "bboxWidth": 57,
+      "bboxHeight": 47,
+      "visibleTypes": [
+        "stone",
+        "grass",
+        "ladder",
+        "lava",
+        "leaves",
+        "machine",
+        "trunk",
+        "water"
+      ]
+    },
+    {
+      "name": "direction-1",
+      "direction": 1,
+      "diagonal": false,
+      "yaw": 45,
+      "hits": 1314,
+      "coverage": 0.4124293785310734,
+      "bboxWidth": 42,
+      "bboxHeight": 39,
+      "visibleTypes": [
+        "stone",
+        "grass",
+        "ladder",
+        "machine",
+        "leaves",
+        "lava",
+        "water",
+        "trunk"
+      ]
+    },
+    {
+      "name": "direction-2",
+      "direction": 2,
+      "diagonal": true,
+      "yaw": 90,
+      "hits": 1468,
+      "coverage": 0.46076585059635905,
+      "bboxWidth": 57,
+      "bboxHeight": 38,
+      "visibleTypes": [
+        "stone",
+        "leaves",
+        "grass",
+        "machine",
+        "ladder",
+        "trunk",
+        "water",
+        "lava"
+      ]
+    },
+    {
+      "name": "direction-3",
+      "direction": 3,
+      "diagonal": false,
+      "yaw": 135,
+      "hits": 1296,
+      "coverage": 0.4067796610169492,
+      "bboxWidth": 42,
+      "bboxHeight": 36,
+      "visibleTypes": [
+        "leaves",
+        "stone",
+        "grass",
+        "machine",
+        "ladder",
+        "trunk",
+        "water",
+        "lava"
+      ]
+    },
+    {
+      "name": "direction-4",
+      "direction": 4,
+      "diagonal": true,
+      "yaw": 180,
+      "hits": 1332,
+      "coverage": 0.4180790960451977,
+      "bboxWidth": 57,
+      "bboxHeight": 43,
+      "visibleTypes": [
+        "leaves",
+        "stone",
+        "ladder",
+        "trunk",
+        "grass",
+        "water",
+        "machine",
+        "lava"
+      ]
+    },
+    {
+      "name": "direction-5",
+      "direction": 5,
+      "diagonal": false,
+      "yaw": 225,
+      "hits": 1278,
+      "coverage": 0.4011299435028249,
+      "bboxWidth": 42,
+      "bboxHeight": 36,
+      "visibleTypes": [
+        "leaves",
+        "ladder",
+        "grass",
+        "stone",
+        "machine"
+      ]
+    },
+    {
+      "name": "direction-6",
+      "direction": 6,
+      "diagonal": true,
+      "yaw": 270,
+      "hits": 1435,
+      "coverage": 0.45040803515379785,
+      "bboxWidth": 57,
+      "bboxHeight": 37,
+      "visibleTypes": [
+        "stone",
+        "leaves",
+        "grass",
+        "ladder",
+        "lava",
+        "trunk",
+        "water",
+        "machine"
+      ]
+    },
+    {
+      "name": "direction-7",
+      "direction": 7,
+      "diagonal": false,
+      "yaw": 315,
+      "hits": 1278,
+      "coverage": 0.4011299435028249,
+      "bboxWidth": 42,
+      "bboxHeight": 39,
+      "visibleTypes": [
+        "stone",
+        "grass",
+        "lava",
+        "ladder",
+        "leaves",
+        "machine",
+        "water",
+        "trunk"
+      ]
+    }
+  ],
+  "timings": {
+    "medianMs": 3.900000000372529,
+    "minMs": 2.799999998882413,
+    "maxMs": 31.09999999962747
+  },
+  "hitCell": {
+    "x": 36,
+    "y": 27,
+    "h": {
+      "type": "machine",
+      "x": 4,
+      "y": 2,
+      "z": 2,
+      "normal": [
+        0,
+        0,
+        1
+      ],
+      "t": 9,
+      "face": "top",
+      "glyph": "-"
+    }
+  },
+  "clicked": "命中 (x=4, y=2, z=2) · 机器 [-] · 面=top · 双击把主层切到 Z=2",
+  "layerText": "Z = 3",
+  "overflow1024": false,
+  "errors": [],
+  "screenshots": [
+    "canvas-default.png",
+    "default-orientation-0.png",
+    "direction-0.png",
+    "direction-1.png",
+    "direction-2.png",
+    "direction-3.png",
+    "direction-4.png",
+    "direction-5.png",
+    "direction-6.png",
+    "direction-7.png",
+    "layout-1024x768.png",
+    "orientation-180.png",
+    "orientation-270.png",
+    "orientation-90.png",
+    "verification.json"
+  ]
+}

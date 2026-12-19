@@ -1,0 +1,463 @@
+{
+  "initial": {
+    "player": {
+      "x": 16,
+      "y": 12,
+      "z": 4
+    },
+    "inventory": {
+      "stone": 16
+    },
+    "preview": {
+      "yaw": -45,
+      "yawNormalized": 315,
+      "pitchDeg": 35.264389682754654,
+      "autoRotate": false,
+      "size": 7,
+      "faceCount": 98,
+      "lastRenderMs": 1.2999999970197678,
+      "frames": 2
+    },
+    "world": {
+      "width": 32,
+      "depth": 24,
+      "height": 8,
+      "stone": 3204,
+      "air": 2940
+    }
+  },
+  "summary": {
+    "blocks": 29,
+    "items": 16,
+    "recipes": 9,
+    "multiblocks": 1
+  },
+  "basisInitial": {
+    "forward": [
+      -1,
+      1
+    ],
+    "back": [
+      1,
+      -1
+    ],
+    "right": [
+      1,
+      1
+    ],
+    "left": [
+      -1,
+      -1
+    ]
+  },
+  "afterMove": {
+    "x": 17,
+    "y": 13,
+    "z": 4
+  },
+  "afterReturn": {
+    "x": 16,
+    "y": 12,
+    "z": 4
+  },
+  "basis90": {
+    "forward": [
+      0,
+      -1
+    ],
+    "back": [
+      0,
+      1
+    ],
+    "right": [
+      -1,
+      0
+    ],
+    "left": [
+      1,
+      0
+    ]
+  },
+  "playerAfterYaw90D": {
+    "x": 15,
+    "y": 12,
+    "z": 4
+  },
+  "mapEditReadOnly": true,
+  "holdAfter300ms": {
+    "x": 14,
+    "y": 14,
+    "z": 4
+  },
+  "holdAfter650ms": {
+    "x": 14,
+    "y": 14,
+    "z": 4
+  },
+  "holdAfterRelease": {
+    "x": 14,
+    "y": 14,
+    "z": 4
+  },
+  "cornerSetup": {
+    "player": {
+      "x": 16,
+      "y": 12,
+      "z": 4
+    },
+    "east": "stone",
+    "north": "stone",
+    "diagonal": "air"
+  },
+  "cornerBlocked": {
+    "player": {
+      "x": 16,
+      "y": 12,
+      "z": 4
+    },
+    "message": "斜向被墙角挡住：侧格 (17,12) 是 石头，( 16,11) 是 石头。对角移动要求两侧格都是空气，不能穿墙角。"
+  },
+  "lockedAfterClick": {
+    "locked": true,
+    "state": true
+  },
+  "lookStart": {
+    "yaw": -45,
+    "pitchDeg": 35.264389682754654
+  },
+  "afterRight": {
+    "yaw": -61.8,
+    "pitchDeg": 35.264389682754654
+  },
+  "afterUp": {
+    "yaw": -61.8,
+    "pitchDeg": 30.764389682754654
+  },
+  "lockedAfterMoves": true,
+  "altActive": {
+    "altAim": true,
+    "aim": {
+      "x": 360,
+      "y": 310
+    },
+    "hoverId": 1284
+  },
+  "centerFace": {
+    "id": 1284,
+    "type": "stone",
+    "lx": 2,
+    "ly": 4,
+    "lz": 2,
+    "normal": [
+      0,
+      0,
+      1
+    ]
+  },
+  "centerWorld": {
+    "x": 15,
+    "y": 13,
+    "z": 3
+  },
+  "centerTarget": {
+    "x": 15,
+    "y": 13,
+    "z": 4
+  },
+  "afterAltPlace": {
+    "targetBlock": "stone",
+    "inventory": 15,
+    "faces": 100,
+    "hoverId": 1770,
+    "altAim": true
+  },
+  "beforeAltMine": {
+    "type": "stone",
+    "lx": 2,
+    "ly": 4,
+    "lz": 3,
+    "normal": [
+      1,
+      0,
+      0
+    ],
+    "hoverId": 1770
+  },
+  "mineWorld": {
+    "x": 15,
+    "y": 13,
+    "z": 4
+  },
+  "afterAltMine": {
+    "block": "air",
+    "inventory": 16,
+    "faces": 98
+  },
+  "altReleased": {
+    "altAim": false,
+    "locked": true
+  },
+  "unlockedAfterEsc": {
+    "locked": false,
+    "pointerElementNull": true
+  },
+  "candidate": {
+    "id": 1534,
+    "clientX": 720,
+    "clientY": 219.03151551949838,
+    "world": {
+      "x": 19,
+      "y": 9,
+      "z": 4
+    }
+  },
+  "unlockedHover": {
+    "hoverId": 1534,
+    "target": "目标：石头 · 局部(6,0,3) → 世界(19,9,4) · 面 +z · 左键挖 / 右键在外侧放"
+  },
+  "yawBeforeUnlockedClick": -45,
+  "yawAfterUnlockedClick": -45,
+  "unlockedEdit": {
+    "block": "air",
+    "inventory": 17,
+    "hoverId": 1104
+  },
+  "jumpApex": {
+    "player": {
+      "x": 16,
+      "y": 12,
+      "z": 5
+    },
+    "verticalMode": "apex",
+    "grounded": false
+  },
+  "jumpLanded": {
+    "player": {
+      "x": 16,
+      "y": 12,
+      "z": 4
+    },
+    "verticalMode": "grounded",
+    "grounded": true
+  },
+  "fallSetup": {
+    "x": 16,
+    "y": 12,
+    "z": 4,
+    "landZ": 1
+  },
+  "fallMid": {
+    "player": {
+      "x": 16,
+      "y": 12,
+      "z": 3
+    },
+    "verticalMode": "falling"
+  },
+  "fallLanded": {
+    "player": {
+      "x": 16,
+      "y": 12,
+      "z": 1
+    },
+    "verticalMode": "grounded",
+    "grounded": true
+  },
+  "inventoryInitial": {
+    "hotbar": [
+      {
+        "itemId": "stone",
+        "count": 16
+      },
+      {
+        "itemId": "machine_casing",
+        "count": 4
+      },
+      {
+        "itemId": "glass",
+        "count": 4
+      },
+      {
+        "itemId": "stone_bricks",
+        "count": 8
+      },
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "backpack": [
+      {
+        "itemId": "coal",
+        "count": 8
+      },
+      {
+        "itemId": "iron_ore",
+        "count": 4
+      },
+      {
+        "itemId": "oak_log",
+        "count": 4
+      },
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "selectedHotbar": 0,
+    "hotbarSlots": 9,
+    "backpackSlots": 27,
+    "hand": "手持 [1] 石头 ×16 → stone"
+  },
+  "hotbarSelected": {
+    "selectedHotbar": 2,
+    "hand": "手持 [3] 玻璃 ×4 → glass"
+  },
+  "glassCandidate": {
+    "id": 1534,
+    "type": "stone",
+    "clientX": 720,
+    "clientY": 624.0315155194984,
+    "targetWorld": {
+      "x": 19,
+      "y": 9,
+      "z": 5
+    }
+  },
+  "afterGlassPlace": {
+    "block": "glass",
+    "hotbar2": {
+      "itemId": "glass",
+      "count": 3
+    },
+    "hotbar": [
+      {
+        "itemId": "stone",
+        "count": 16
+      },
+      {
+        "itemId": "machine_casing",
+        "count": 4
+      },
+      {
+        "itemId": "glass",
+        "count": 3
+      },
+      {
+        "itemId": "stone_bricks",
+        "count": 8
+      },
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "faces": 100
+  },
+  "afterShiftMove": {
+    "hotbar2": null,
+    "backpackGlass": [
+      {
+        "slot": 12,
+        "count": 3
+      }
+    ],
+    "selectedHotbar": 2,
+    "hand": "手持 [3] 空"
+  },
+  "afterBackpackClick": {
+    "hotbar2": {
+      "itemId": "glass",
+      "count": 3
+    },
+    "backpack12": null,
+    "selectedHotbar": 2,
+    "hand": "手持 [3] 玻璃 ×3 → glass"
+  },
+  "afterKiln": {
+    "found": [
+      {
+        "definitionId": "stone_kiln",
+        "name": "石窑",
+        "facing": 0,
+        "controllerPos": {
+          "x": 13,
+          "y": 17,
+          "z": 4
+        },
+        "counts": {
+          "structure": 22,
+          "item_input": 1,
+          "air": 1,
+          "controller": 1,
+          "energy_input": 1,
+          "item_output": 1
+        }
+      }
+    ],
+    "inventory": {
+      "stone": 16
+    },
+    "preview": {
+      "yaw": -45,
+      "yawNormalized": 315,
+      "pitchDeg": 35.264389682754654,
+      "autoRotate": false,
+      "size": 7,
+      "faceCount": 104,
+      "lastRenderMs": 0.9000000022351742,
+      "frames": 53
+    }
+  },
+  "kilnMsg": "测试石窑已成形：结构方块 22、控制器 1、物品输入 1、物品输出 1、能源输入 1、空腔 1。（不改库存，仅开发测试）",
+  "tablesState": {
+    "summary": {
+      "blocks": 29,
+      "items": 16,
+      "recipes": 9,
+      "multiblocks": 1
+    },
+    "itemRows": 16,
+    "recipeRows": 9,
+    "multiblockCards": 1,
+    "searchResults": [
+      "stone"
+    ],
+    "detail": "石头 stone"
+  },
+  "afterReset": {
+    "found": [],
+    "inventory": {
+      "stone": 16
+    },
+    "player": {
+      "x": 16,
+      "y": 12,
+      "z": 4
+    }
+  },
+  "overflow1024": false,
+  "errors": []
+}

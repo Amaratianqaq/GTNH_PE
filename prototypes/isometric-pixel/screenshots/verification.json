@@ -1,0 +1,294 @@
+{
+  "identity": "gmnh-7x7x7-trueiso-continuous-pixel-preview-v8",
+  "stats": [
+    {
+      "name": "yaw-n45",
+      "yaw": -45,
+      "yawNormalized": 315,
+      "faceCount": 124,
+      "visibleTypes": [
+        "grass",
+        "lava",
+        "stone",
+        "water",
+        "ladder",
+        "trunk",
+        "leaves",
+        "machine"
+      ],
+      "nonBackgroundFraction": 0.31469310035842296
+    },
+    {
+      "name": "yaw-0",
+      "yaw": 0,
+      "yawNormalized": 0,
+      "faceCount": 89,
+      "visibleTypes": [
+        "grass",
+        "lava",
+        "stone",
+        "ladder",
+        "water",
+        "machine",
+        "trunk",
+        "leaves"
+      ],
+      "nonBackgroundFraction": 0.2618951612903226
+    },
+    {
+      "name": "yaw-45",
+      "yaw": 45,
+      "yawNormalized": 45,
+      "faceCount": 124,
+      "visibleTypes": [
+        "grass",
+        "stone",
+        "lava",
+        "machine",
+        "water",
+        "ladder",
+        "trunk",
+        "leaves"
+      ],
+      "nonBackgroundFraction": 0.29575268817204303
+    },
+    {
+      "name": "yaw-90",
+      "yaw": 90,
+      "yawNormalized": 90,
+      "faceCount": 90,
+      "visibleTypes": [
+        "grass",
+        "stone",
+        "machine",
+        "lava",
+        "water",
+        "ladder",
+        "trunk",
+        "leaves"
+      ],
+      "nonBackgroundFraction": 0.2736133512544803
+    },
+    {
+      "name": "yaw-135",
+      "yaw": 135,
+      "yawNormalized": 135,
+      "faceCount": 124,
+      "visibleTypes": [
+        "grass",
+        "machine",
+        "stone",
+        "water",
+        "trunk",
+        "ladder",
+        "leaves",
+        "lava"
+      ],
+      "nonBackgroundFraction": 0.3252912186379928
+    },
+    {
+      "name": "yaw-180",
+      "yaw": 180,
+      "yawNormalized": 180,
+      "faceCount": 89,
+      "visibleTypes": [
+        "grass",
+        "water",
+        "machine",
+        "trunk",
+        "leaves",
+        "stone",
+        "ladder",
+        "lava"
+      ],
+      "nonBackgroundFraction": 0.2674462365591398
+    },
+    {
+      "name": "yaw-225",
+      "yaw": 225,
+      "yawNormalized": 225,
+      "faceCount": 124,
+      "visibleTypes": [
+        "grass",
+        "water",
+        "trunk",
+        "leaves",
+        "stone",
+        "machine",
+        "ladder",
+        "lava"
+      ],
+      "nonBackgroundFraction": 0.2838239247311828
+    },
+    {
+      "name": "yaw-270",
+      "yaw": 270,
+      "yawNormalized": 270,
+      "faceCount": 90,
+      "visibleTypes": [
+        "grass",
+        "water",
+        "lava",
+        "trunk",
+        "leaves",
+        "ladder",
+        "machine",
+        "stone"
+      ],
+      "nonBackgroundFraction": 0.25928539426523295
+    },
+    {
+      "name": "yaw-315",
+      "yaw": 315,
+      "yawNormalized": 315,
+      "faceCount": 124,
+      "visibleTypes": [
+        "grass",
+        "lava",
+        "stone",
+        "water",
+        "ladder",
+        "trunk",
+        "leaves",
+        "machine"
+      ],
+      "nonBackgroundFraction": 0.314616935483871
+    },
+    {
+      "name": "yaw-17_3",
+      "yaw": 17.3,
+      "yawNormalized": 17.30000000000001,
+      "faceCount": 124,
+      "visibleTypes": [
+        "grass",
+        "stone",
+        "lava",
+        "ladder",
+        "water",
+        "machine",
+        "trunk",
+        "leaves"
+      ],
+      "nonBackgroundFraction": 0.2795676523297491
+    }
+  ],
+  "hexagon": {
+    "hull": [
+      [
+        -36,
+        -20.785
+      ],
+      [
+        0,
+        -41.569
+      ],
+      [
+        36,
+        -20.785
+      ],
+      [
+        36,
+        20.785
+      ],
+      [
+        0,
+        41.569
+      ],
+      [
+        -36,
+        20.785
+      ]
+    ],
+    "sideLengths": [
+      41.569,
+      41.569,
+      41.569,
+      41.569,
+      41.569,
+      41.569
+    ],
+    "sideSpread": 0,
+    "anglesDeg": [
+      120,
+      120,
+      120,
+      120,
+      120,
+      120
+    ],
+    "elevationDeg": 35.264389682754654
+  },
+  "timings": {
+    "medianMs": 1.699999999254942,
+    "minMs": 1.199999999254942,
+    "maxMs": 2.800000000745058
+  },
+  "pickable": {
+    "id": 1174,
+    "type": "machine",
+    "x": 5,
+    "y": 2,
+    "z": 2,
+    "kind": "+z",
+    "poly": [
+      [
+        360,
+        395.1384387633061
+      ],
+      [
+        396,
+        415.9230484541327
+      ],
+      [
+        432,
+        395.1384387633061
+      ],
+      [
+        396,
+        374.3538290724796
+      ]
+    ],
+    "centroid": [
+      396,
+      395.1384387633061
+    ]
+  },
+  "clicked": "命中 (x=5, y=2, z=2) · 机器 · 面=+z · 双击把主层切到 Z=2",
+  "layerText": "Z = 2",
+  "layerAfterUp": "Z = 3",
+  "yawAfterReset": 315,
+  "overflow1024": false,
+  "errors": [],
+  "screenshots": [
+    "canvas-direction-0.png",
+    "canvas-direction-1.png",
+    "canvas-direction-2.png",
+    "canvas-direction-3.png",
+    "canvas-yaw-0.png",
+    "canvas-yaw-135.png",
+    "canvas-yaw-17_3.png",
+    "canvas-yaw-180.png",
+    "canvas-yaw-225.png",
+    "canvas-yaw-270.png",
+    "canvas-yaw-315.png",
+    "canvas-yaw-45.png",
+    "canvas-yaw-90.png",
+    "canvas-yaw-n45.png",
+    "layout-1024x768.png",
+    "preview-direction-0.png",
+    "preview-direction-1.png",
+    "preview-direction-2.png",
+    "preview-direction-3.png",
+    "preview-yaw-0.png",
+    "preview-yaw-135.png",
+    "preview-yaw-17_3.png",
+    "preview-yaw-180.png",
+    "preview-yaw-225.png",
+    "preview-yaw-270.png",
+    "preview-yaw-315.png",
+    "preview-yaw-45.png",
+    "preview-yaw-90.png",
+    "preview-yaw-n45.png",
+    "verification.json"
+  ]
+}
